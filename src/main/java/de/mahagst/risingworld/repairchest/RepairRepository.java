@@ -20,7 +20,7 @@ public final class RepairRepository {
 
 	public void createSchema() {
 		database.execute("PRAGMA foreign_keys = ON");
-		// DELETE so a copied repair.db alone is complete; write load is tiny.
+		// DELETE so a copied world db alone is complete; write load is tiny.
 		database.execute("PRAGMA journal_mode=DELETE");
 		database.execute("""
 				CREATE TABLE IF NOT EXISTS repair_stations (

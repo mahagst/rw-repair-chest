@@ -69,7 +69,9 @@ Optional OZ Tools UI (soft-dep): if plugin `"OZ - Tools"` is present, `oz.OzWhit
 
 ## Persistence
 
-`settings.json` = operator knobs. `repair.db` = stations (and a whitelist mirror). `foreign_keys=ON`, prefer `journal_mode=DELETE`, checkpoint on disable. Reload does not touch station rows.
+`settings.json` = operator knobs. One SQLite file per world: `getPath() + "/" + World.getName() + ".db"` (path-unsafe chars become `_`). Stations and a whitelist mirror live there. `foreign_keys=ON`, prefer `journal_mode=DELETE`, checkpoint on disable. Reload does not touch station rows.
+
+One-shot file migrate on enable: if `repair.db` exists and the world db does not, `LegacyRespawnDbMigration` moves it (plus `-wal`/`-shm`). Delete that class once old installs are gone.
 
 RAM mirrors registered storage/sign ids; SQLite is source of truth (add after insert, remove only in `drop`). Identity: storage + `creation_date`; object type + position within `interactDistance` when loaded; bad sign -> unlink + blank, chest stays. No blind repair onto a replaced chest.
 

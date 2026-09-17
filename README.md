@@ -61,8 +61,10 @@ Put the jar here and restart the server:
 ```text
 Plugins/RepairChest/RepairChest.jar
 Plugins/RepairChest/settings.json    -- operator knobs (created on first start)
-Plugins/RepairChest/repair.db        -- registered stations
+Plugins/RepairChest/<WorldName>.db   -- registered stations
 ```
+
+Older installs used `repair.db`. On first start the plugin moves that file to the world db if the world file does not exist yet.
 
 The settings file must be named `settings.json` (not `settings.json.txt`). Edit it, then `/reload-repair-chest`. Invalid JSON keeps the previous in-memory settings. Stations are not touched by reload. `settings.json` is the source of truth for operator knobs.
 

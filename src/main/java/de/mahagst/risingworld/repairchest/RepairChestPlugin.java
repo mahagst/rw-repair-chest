@@ -1,6 +1,7 @@
 package de.mahagst.risingworld.repairchest;
 
 import net.risingworld.api.Plugin;
+import net.risingworld.api.World;
 import net.risingworld.api.database.Database;
 
 /** Opens SQLite, wires service + listener, owns plugin lifecycle. */
@@ -15,9 +16,11 @@ public class RepairChestPlugin extends Plugin {
 
 	@Override
 	public void onEnable() {
-		database = getSQLiteConnection(getPath() + "/repair.db");
+		String dbFile = worldDbFileName();
+		LegacyRespawnDbMigration.run(getPath(), dbFile);
+		database = getSQLiteConnection(getPath() + "/" + dbFile);
 		if (database == null) {
-			System.out.println("[RepairChest] Failed to open SQLite database");
+			System.out.println("[RepairChest] Failed to open SQLite database: " + dbFile);
 			return;
 		}
 		RepairRepository repository = new RepairRepository(database);
@@ -42,6 +45,7 @@ public class RepairChestPlugin extends Plugin {
 			repairService.stop();
 		}
 		if (database != null) {
+			// Flush WAL into the main file so a copied world db alone is complete.
 			database.execute("PRAGMA wal_checkpoint(TRUNCATE)");
 			database.close();
 		}
@@ -77,5 +81,21 @@ public class RepairChestPlugin extends Plugin {
 			System.out.println("[RepairChest] Could not unregister OZ settings UI: " + e.getMessage());
 		}
 		ozWhitelistUi = null;
+	}
+
+	/**
+	 * One SQLite file per world: {@code <World.getName()>.db}.
+	 * Path-unsafe characters become {@code _}.
+	 */
+	private static String worldDbFileName() {
+		String name = World.getName();
+		if (name == null || name.isBlank()) {
+			return "world.db";
+		}
+		String safe = name.trim().replaceAll("[\\\\/:*?\"<>|]", "_");
+		if (safe.isBlank()) {
+			return "world.db";
+		}
+		return safe + ".db";
 	}
 }
