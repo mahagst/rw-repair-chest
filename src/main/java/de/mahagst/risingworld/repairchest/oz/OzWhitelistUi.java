@@ -144,7 +144,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			row.style.borderBottomColor.set(1f, 1f, 1f, 0.1f);
 			row.addChild(expandToggle(name, open));
 			row.addChild(itemIcon(def, 24f));
-			row.addChild(growText(displayName(def, name), 13f, null));
+			row.addChild(growText(displayName(def, name), 13f));
 			row.addChild(remove);
 			return row;
 		}
@@ -177,11 +177,11 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 
 		private static OZUIElement recipeHeaderRow() {
 			OZUIElement row = recipeLineRow();
-			row.addChild(col(RECIPE_AMOUNT_WIDTH, headerLabel("Amount")));
-			row.addChild(col(RECIPE_ICON_SLOT, headerLabel("")));
-			row.addChild(col(RECIPE_NAME_WIDTH, headerLabel("Name")));
-			row.addChild(col(RECIPE_FULL_WIDTH, headerLabel("Full")));
-			row.addChild(col(RECIPE_ACTION_WIDTH, headerLabel("Action")));
+			row.addChild(col(RECIPE_AMOUNT_WIDTH, cellLabel("Amount", 11f)));
+			row.addChild(col(RECIPE_ICON_SLOT, null));
+			row.addChild(col(RECIPE_NAME_WIDTH, cellLabel("Name", 11f)));
+			row.addChild(col(RECIPE_FULL_WIDTH, cellLabel("Full", 11f)));
+			row.addChild(col(RECIPE_ACTION_WIDTH, cellLabel("Action", 11f)));
 			return row;
 		}
 
@@ -257,13 +257,6 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 				cell.addChild(child);
 			}
 			return cell;
-		}
-
-		private static UILabel headerLabel(String text) {
-			UILabel label = new UILabel(text);
-			label.setFontSize(11f);
-			label.setFontColor(RECIPE_TEXT[0], RECIPE_TEXT[1], RECIPE_TEXT[2], RECIPE_TEXT[3]);
-			return label;
 		}
 
 		private static UILabel cellLabel(String text, float size) {
@@ -385,7 +378,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			add.setSize(78f, 24f, false);
 			add.style.flexShrink.set(0f);
 			OZUIElement row = flexRow(32f);
-			row.addChild(growText("Add item", 13f, null));
+			row.addChild(growText("Add item", 13f));
 			row.addChild(add);
 			return row;
 		}
@@ -504,15 +497,12 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			return icon;
 		}
 
-		private static UILabel growText(String text, float size, float[] rgba) {
+		private static UILabel growText(String text, float size) {
 			UILabel label = new UILabel(text);
 			label.setFontSize(size);
 			label.style.flexGrow.set(1f);
 			label.style.flexShrink.set(1f);
 			label.style.minWidth.set(0f, Unit.Pixel);
-			if (rgba != null) {
-				label.setFontColor(rgba[0], rgba[1], rgba[2], rgba[3]);
-			}
 			return label;
 		}
 

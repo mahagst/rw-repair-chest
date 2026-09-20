@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import net.risingworld.api.database.Database;
@@ -62,24 +63,18 @@ public final class RepairRepository {
 
 	/**
 	 * Replace the repairable-item whitelist. Caller passes resolved entries from
-	 * {@code RepairSettings}; NULL variant = any.
+	 * {@code RepairSettings}; normal items only, all variants.
 	 */
-	public void replaceWhitelist(List<WhitelistEntry> entries) {
+	public void replaceWhitelist(Map<Short, String> entries) {
 		database.execute("DELETE FROM repair_whitelist");
 		var sql = """
 				INSERT INTO repair_whitelist (item_kind, type_id, variant, label)
-				VALUES (?, ?, ?, ?)
+				VALUES ('item', ?, NULL, ?)
 				""";
 		try (var prep = database.getConnection().prepareStatement(sql)) {
-			for (WhitelistEntry entry : entries) {
-				prep.setString(1, entry.itemKind());
-				prep.setInt(2, entry.typeId());
-				if (entry.variant() == null) {
-					prep.setNull(3, Types.INTEGER);
-				} else {
-					prep.setInt(3, entry.variant());
-				}
-				prep.setString(4, entry.label());
+			for (var entry : entries.entrySet()) {
+				prep.setInt(1, entry.getKey());
+				prep.setString(2, entry.getValue());
 				prep.addBatch();
 			}
 			prep.executeBatch();
@@ -89,7 +84,18 @@ public final class RepairRepository {
 	}
 
 	public Optional<RepairStation> findByName(String name) {
-		return queryOne("SELECT * FROM repair_stations WHERE name = ?", prep -> prep.setString(1, name));
+		var sql = "SELECT * FROM repair_stations WHERE name = ?";
+		try (var prep = database.getConnection().prepareStatement(sql)) {
+			prep.setString(1, name);
+			try (var result = prep.executeQuery()) {
+				if (result.next()) {
+					return Optional.of(readStation(result));
+				}
+			}
+		} catch (SQLException e) {
+			e.printStackTrace();
+		}
+		return Optional.empty();
 	}
 
 	public List<RepairStation> findAll() {
@@ -106,32 +112,20 @@ public final class RepairRepository {
 		return stations;
 	}
 
-	public List<WhitelistEntry> findWhitelist() {
-		var entries = new ArrayList<WhitelistEntry>();
-		var sql = "SELECT item_kind, type_id, variant, label FROM repair_whitelist";
+	/** Stored names used to recover an unreadable settings file. */
+	public List<String> whitelistLabels() {
+		var names = new ArrayList<String>();
+		var sql = "SELECT label FROM repair_whitelist";
 		try (var prep = database.getConnection().prepareStatement(sql);
 				var result = prep.executeQuery()) {
 			while (result.next()) {
-				int variant = result.getInt("variant");
-				Integer variantOrAny = result.wasNull() ? null : variant;
-				entries.add(new WhitelistEntry(
-						result.getString("item_kind"),
-						(short) result.getInt("type_id"),
-						variantOrAny,
-						result.getString("label")));
+				String label = result.getString("label");
+				if (label != null && !label.isBlank()) {
+					names.add(label.trim());
+				}
 			}
 		} catch (SQLException e) {
 			e.printStackTrace();
-		}
-		return entries;
-	}
-
-	public List<String> whitelistLabels() {
-		var names = new ArrayList<String>();
-		for (WhitelistEntry entry : findWhitelist()) {
-			if (entry.label() != null && !entry.label().isBlank()) {
-				names.add(entry.label().trim());
-			}
 		}
 		return names;
 	}
@@ -219,20 +213,6 @@ public final class RepairRepository {
 		} catch (SQLException e) {
 			e.printStackTrace();
 		}
-	}
-
-	private Optional<RepairStation> queryOne(String sql, SqlBind bind) {
-		try (var prep = database.getConnection().prepareStatement(sql)) {
-			bind.apply(prep);
-			try (var result = prep.executeQuery()) {
-				if (result.next()) {
-					return Optional.of(readStation(result));
-				}
-			}
-		} catch (SQLException e) {
-			e.printStackTrace();
-		}
-		return Optional.empty();
 	}
 
 	private static void bindStation(PreparedStatement prep, RepairStation station) throws SQLException {
@@ -329,11 +309,6 @@ public final class RepairRepository {
 	private static Float getNullableFloat(ResultSet result, String column) throws SQLException {
 		float value = result.getFloat(column);
 		return result.wasNull() ? null : value;
-	}
-
-	@FunctionalInterface
-	private interface SqlBind {
-		void apply(PreparedStatement prep) throws SQLException;
 	}
 
 }

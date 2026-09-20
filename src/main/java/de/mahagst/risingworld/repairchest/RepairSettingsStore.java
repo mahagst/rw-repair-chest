@@ -88,7 +88,7 @@ public final class RepairSettingsStore {
 			Files.createDirectories(parent);
 		}
 		Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-		Files.writeString(tmp, GSON.toJson(FileDto.from(settings)), StandardCharsets.UTF_8);
+		Files.writeString(tmp, GSON.toJson(settings), StandardCharsets.UTF_8);
 		try {
 			Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 		} catch (AtomicMoveNotSupportedException e) {
@@ -110,7 +110,8 @@ public final class RepairSettingsStore {
 		return dto.toSettings();
 	}
 
-	static final class FileDto {
+	/** Nullable input fields distinguish omitted settings from explicit zero/false values. */
+	private static final class FileDto {
 		Float debounceSeconds;
 		Float postTakeScanSeconds;
 		Float repairSeconds;
@@ -122,34 +123,6 @@ public final class RepairSettingsStore {
 		List<ManualRecipeDto> manualRecipes;
 		List<String> allowedChestTypes;
 		List<String> whitelist;
-
-		static FileDto from(RepairSettings settings) {
-			var dto = new FileDto();
-			dto.debounceSeconds = settings.debounceSeconds();
-			dto.postTakeScanSeconds = settings.postTakeScanSeconds();
-			dto.repairSeconds = settings.repairSeconds();
-			dto.interactDistance = settings.interactDistance();
-			dto.fullPriceRemainingPercent = settings.fullPriceRemainingPercent();
-			dto.goldFee = settings.goldFee();
-			dto.goldItemName = settings.goldItemName();
-			dto.fullPriceOnlyIngredients = new ArrayList<>();
-			for (var rule : settings.fullPriceOnlyIngredients()) {
-				dto.fullPriceOnlyIngredients.add(new FullPriceOnlyDto(rule.ingredientName(),
-						List.copyOf(rule.forTargets())));
-			}
-			dto.manualRecipes = new ArrayList<>();
-			for (var recipe : settings.manualRecipes()) {
-				var ingredients = new ArrayList<ManualIngredientDto>();
-				for (var ingredient : recipe.ingredients()) {
-					ingredients.add(new ManualIngredientDto(ingredient.itemName(), ingredient.count(),
-							ingredient.consume(), ingredient.fullPriceOnly()));
-				}
-				dto.manualRecipes.add(new ManualRecipeDto(recipe.targetName(), recipe.craftAmount(), ingredients));
-			}
-			dto.allowedChestTypes = List.copyOf(settings.allowedChestTypes());
-			dto.whitelist = List.copyOf(settings.whitelist());
-			return dto;
-		}
 
 		Optional<RepairSettings> toSettings() {
 			RepairSettings defaults = RepairSettings.defaults();
@@ -278,49 +251,22 @@ public final class RepairSettingsStore {
 		}
 	}
 
-	static final class FullPriceOnlyDto {
+	private static final class FullPriceOnlyDto {
 		String ingredientName;
 		List<String> forTargets;
-
-		FullPriceOnlyDto() {
-		}
-
-		FullPriceOnlyDto(String ingredientName, List<String> forTargets) {
-			this.ingredientName = ingredientName;
-			this.forTargets = forTargets;
-		}
 	}
 
-	static final class ManualRecipeDto {
+	private static final class ManualRecipeDto {
 		String targetName;
 		Integer craftAmount;
 		List<ManualIngredientDto> ingredients;
-
-		ManualRecipeDto() {
-		}
-
-		ManualRecipeDto(String targetName, Integer craftAmount, List<ManualIngredientDto> ingredients) {
-			this.targetName = targetName;
-			this.craftAmount = craftAmount;
-			this.ingredients = ingredients;
-		}
 	}
 
-	static final class ManualIngredientDto {
+	private static final class ManualIngredientDto {
 		String itemName;
 		Integer count;
 		Boolean consume;
 		Boolean fullPriceOnly;
-
-		ManualIngredientDto() {
-		}
-
-		ManualIngredientDto(String itemName, Integer count, Boolean consume, Boolean fullPriceOnly) {
-			this.itemName = itemName;
-			this.count = count;
-			this.consume = consume;
-			this.fullPriceOnly = fullPriceOnly;
-		}
 	}
 
 }

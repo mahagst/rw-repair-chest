@@ -27,7 +27,7 @@ Notes:
   `ceil(ingredient.count / recipe.amount)`. Exactly 15.0% counts as full price.
 - Every repair also costs a flat **5 gold ingots**, on top of any gold already in the crafting recipe. Full-durability items are not repaired or charged.
 - Recipe tools marked reusable (`consume = false`) must be present in the full recipe quantity and are not consumed (sign shows `(tool)`). Crafting stations are not material requirements.
-- The SQLite whitelist still decides which items can be repaired. Missing, empty or unusable crafting recipes block repair (`No usable crafting recipe`); there is no gold-only fallback.
+- The whitelist from `settings.json` is resolved to an item-ID index in RAM; SQLite keeps a recovery copy. Missing, empty or unusable crafting recipes block repair (`No usable crafting recipe`); there is no gold-only fallback.
 - Pressing F on a registered sign (idle only) shows chat `Put your damaged Item into the Chest`. Sign text cannot be edited.
 - Only the admin who runs a command gets command feedback. Station messages go to the linked sign; chat is used only if the station has no sign.
 
@@ -88,7 +88,6 @@ RepairSettingsStore.java -- settings.json load/save
 oz/OzWhitelistUi.java    -- optional Einstellungen whitelist panel
 Messages.java
 RepairStation.java
-WhitelistEntry.java
 ```
 
 Pricing uses live API recipes plus a flat gold fee. Startup/reload replaces the whitelist from `settings.json`. OZ Tools is compile-only (`provided`, not shaded); runtime stays standalone. The Einstellungen UI is registered only when the `"OZ - Tools"` plugin is present.

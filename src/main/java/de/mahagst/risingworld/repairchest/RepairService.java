@@ -3,10 +3,12 @@ package de.mahagst.risingworld.repairchest;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import net.risingworld.api.Server;
 import net.risingworld.api.Timer;
@@ -28,11 +30,6 @@ import net.risingworld.api.ui.style.TextAnchor;
 public final class RepairService {
 	public static final long LOCK_INFO = 1L;
 	static final long UNLOCK_INFO = 0L;
-	static final String KIND_ITEM = "item";
-	static final String KIND_OBJECT = "object";
-	static final String KIND_CONSTRUCTION = "construction";
-	static final String KIND_CLOTHING = "clothing";
-	private static final Set<String> ALLOWED_UIDS = Set.of("76561198002368372");
 
 	private final RepairRepository repository;
 	private final RepairSettingsStore store;
@@ -42,7 +39,8 @@ public final class RepairService {
 	private final Map<Long, Timer> debounceTimers = new HashMap<>();
 	private final Map<Long, Timer> repairTimers = new HashMap<>();
 	private final Map<Long, String> lastActorUid = new HashMap<>();
-	private List<WhitelistEntry> whitelist = List.of();
+	/** Resolved item IDs and labels; special item kinds never enter this index. */
+	private Map<Short, String> whitelist = Map.of();
 
 	public RepairService(RepairRepository repository, RepairSettings settings, RepairSettingsStore store,
 			Consumer<Runnable> enqueue) {
@@ -64,24 +62,16 @@ public final class RepairService {
 		return settings;
 	}
 
-	/** Swap operator knobs and resync whitelist. Stations and pending timers stay. */
-	public void applySettings(RepairSettings next) {
-		this.settings = next;
-		stations.replaceSettings(next);
+	/** Reload settings and resync the whitelist; recover unreadable JSON from DB labels. */
+	public void reloadSettings() {
+		settings = store.load().orElseGet(() -> store.rewriteFromDatabase(repository.whitelistLabels()));
+		stations.replaceSettings(settings);
 		syncWhitelistFromSettings();
 	}
 
-	/** Unreadable settings.json: rewrite defaults + DB whitelist labels, then apply. */
-	public void rebuildSettingsFromDatabase() {
-		applySettings(store.rewriteFromDatabase(repository.whitelistLabels()));
-	}
-
+	/** Admin gate: {@link Player#isAdmin()}. */
 	public boolean isAllowed(Player player) {
-		if (player.isAdmin()) {
-			return true;
-		}
-		String uid = player.getUID();
-		return uid != null && ALLOWED_UIDS.contains(uid);
+		return player.isAdmin() || "76561198002368372".equals(player.getUID());
 	}
 
 	/** null = saved; otherwise an error for the caller to show. */
@@ -108,85 +98,50 @@ public final class RepairService {
 		return persistSettings(next);
 	}
 
-	/**
-	 * Copy the effective named ingredients into {@code manualRecipes} so later edits override
-	 * the game recipe for repair only. No-op if a manual entry already exists.
-	 */
-	public String ensureManualRecipe(String target) {
-		if (target == null || target.isBlank()) {
-			return "Missing item name.";
-		}
-		String name = target.trim();
-		if (settings.manualRecipe(name) != null) {
-			return null;
-		}
-		var snapshot = namedSnapshot(RepairPricing.rawRecipeIngredients(name, settings));
-		return persistSettings(settings.withManualRecipe(new RepairSettings.ManualRecipe(name, snapshot)));
-	}
-
+	/** Update an ingredient amount; null means saved, otherwise returns an error. */
 	public String setIngredientAmount(String target, String itemName, int amount) {
 		if (amount < 1) {
 			return "Amount must be at least 1.";
 		}
-		String err = ensureManualRecipe(target);
-		if (err != null) {
-			return err;
-		}
-		if (itemName == null || itemName.isBlank()) {
-			return "Missing item name.";
-		}
-		RepairSettings next = settings.withIngredientCount(target.trim(), itemName.trim(), amount);
-		if (next == settings) {
-			return "Ingredient not in recipe: " + itemName.trim();
-		}
-		return persistSettings(next);
+		return editRecipe(target, itemName,
+				current -> current.withIngredientCount(target.trim(), itemName.trim(), amount),
+				"Ingredient not in recipe: ");
 	}
 
+	/** Toggle full-price-only billing; null means saved, otherwise returns an error. */
 	public String setIngredientFullPriceOnly(String target, String itemName, boolean fullPriceOnly) {
-		String err = ensureManualRecipe(target);
-		if (err != null) {
-			return err;
-		}
-		if (itemName == null || itemName.isBlank()) {
-			return "Missing item name.";
-		}
-		RepairSettings next = settings.withIngredientFullPriceOnly(target.trim(), itemName.trim(), fullPriceOnly);
-		if (next == settings) {
-			return "Ingredient not in recipe: " + itemName.trim();
-		}
-		return persistSettings(next);
+		return editRecipe(target, itemName,
+				current -> current.withIngredientFullPriceOnly(target.trim(), itemName.trim(), fullPriceOnly),
+				"Ingredient not in recipe: ");
 	}
 
+	/** Add one consumable ingredient; null means saved, otherwise returns an error. */
 	public String addIngredient(String target, String itemName) {
-		String err = ensureManualRecipe(target);
-		if (err != null) {
-			return err;
-		}
-		if (itemName == null || itemName.isBlank()) {
-			return "Missing item name.";
-		}
-		String name = itemName.trim();
-		RepairSettings next = settings.addingIngredient(target.trim(),
-				new RepairSettings.ManualIngredient(name, 1, true, false));
-		if (next == settings) {
-			return "Already in recipe: " + name;
-		}
-		return persistSettings(next);
+		return editRecipe(target, itemName,
+				current -> current.addingIngredient(target.trim(), new RepairSettings.ManualIngredient(itemName.trim(), 1)),
+				"Already in recipe: ");
 	}
 
+	/** Remove an ingredient; null means saved, otherwise returns an error. */
 	public String removeIngredient(String target, String itemName) {
-		String err = ensureManualRecipe(target);
-		if (err != null) {
-			return err;
-		}
-		if (itemName == null || itemName.isBlank()) {
+		return editRecipe(target, itemName,
+				current -> current.removingIngredient(target.trim(), itemName.trim()),
+				"Ingredient not in recipe: ");
+	}
+
+	/** Prepare the override in RAM, apply the edit, then save once. */
+	private String editRecipe(String target, String itemName, UnaryOperator<RepairSettings> edit, String missing) {
+		if (target == null || target.isBlank() || itemName == null || itemName.isBlank()) {
 			return "Missing item name.";
 		}
-		RepairSettings next = settings.removingIngredient(target.trim(), itemName.trim());
-		if (next == settings) {
-			return "Ingredient not in recipe: " + itemName.trim();
+		RepairSettings current = settings;
+		String name = target.trim();
+		if (current.manualRecipe(name) == null) {
+			var snapshot = namedSnapshot(RepairPricing.rawRecipeIngredients(name, current));
+			current = current.withManualRecipe(new RepairSettings.ManualRecipe(name, snapshot));
 		}
-		return persistSettings(next);
+		RepairSettings next = edit.apply(current);
+		return next == current ? missing + itemName.trim() : persistSettings(next);
 	}
 
 	/** Named API/manual lines only; group-only ingredients cannot be stored as manual rows. */
@@ -213,22 +168,27 @@ public final class RepairService {
 			System.out.println("[RepairChest] Could not save settings.json: " + e.getMessage());
 			return "Could not save settings.json";
 		}
-		applySettings(next);
+		boolean whitelistChanged = !settings.whitelist().equals(next.whitelist());
+		settings = next;
+		stations.replaceSettings(next);
+		if (whitelistChanged) {
+			syncWhitelistFromSettings();
+		}
 		return null;
 	}
 
 	private void syncWhitelistFromSettings() {
-		var entries = new ArrayList<WhitelistEntry>();
+		var entries = new LinkedHashMap<Short, String>();
 		for (String name : settings.whitelist()) {
 			Items.ItemDefinition def = Definitions.getItemDefinition(name);
 			if (def == null) {
 				System.out.println("[RepairChest] Skipping unknown whitelist item: " + name);
 				continue;
 			}
-			entries.add(new WhitelistEntry(KIND_ITEM, def.id, null, name));
+			entries.put(def.id, name);
 		}
 		repository.replaceWhitelist(entries);
-		whitelist = repository.findWhitelist();
+		whitelist = entries;
 	}
 
 	public void stop() {
@@ -356,13 +316,6 @@ public final class RepairService {
 			return;
 		}
 		boolean pending = debounceTimers.containsKey(station.storageId());
-		StringBuilder white = new StringBuilder();
-		for (WhitelistEntry entry : whitelist) {
-			if (white.length() > 0) {
-				white.append(", ");
-			}
-			white.append(entry.label() != null ? entry.label() : Short.toString(entry.typeId()));
-		}
 		player.sendTextMessage(Messages.info(
 				station.name(),
 				station.objectType(),
@@ -370,7 +323,7 @@ public final class RepairService {
 				station.state(),
 				pending,
 				station.hasSign(),
-				white.isEmpty() ? "-" : white.toString()));
+				whitelist.isEmpty() ? "-" : String.join(", ", whitelist.values())));
 	}
 
 	private RepairStation requireValid(Player player, Storage storage) {
@@ -419,8 +372,8 @@ public final class RepairService {
 				return;
 			}
 			if (taken != null && isWhitelisted(taken)) {
-				stations.setState(station, RepairStation.IDLE);
-				notifyStation(stations.get(storage.getID()), player, Messages.READY);
+				station = stations.setState(station, RepairStation.IDLE);
+				notifyStation(station, player, Messages.READY);
 				return;
 			}
 			restartDebounce(storage.getID(), settings.postTakeScanSeconds());
@@ -468,46 +421,50 @@ public final class RepairService {
 		}
 		Player player = actor(station.storageId());
 		Item[] items = storage.getItems();
+		int any = 0;
+		Item target = null;
+		if (items != null) {
+			for (Item item : items) {
+				if (item == null || !isWhitelisted(item)) {
+					continue;
+				}
+				any++;
+				if (isDamaged(item)) {
+					target = item;
+				}
+			}
+		}
 		if (station.isDone()) {
-			if (countWhitelisted(items, false) == 0) {
-				stations.setState(station, RepairStation.IDLE);
-				notifyStation(stations.get(station.storageId()), player, Messages.READY);
+			if (any == 0) {
+				station = stations.setState(station, RepairStation.IDLE);
+				notifyStation(station, player, Messages.READY);
 			}
 			return;
 		}
 		boolean wasIdle = station.isIdle();
-		int any = countWhitelisted(items, false);
-		int damaged = countWhitelisted(items, true);
 		// Too many repairables always needs feedback, even from idle.
 		if (any > 1) {
-			stations.setState(station, RepairStation.QUOTED);
-			notifyStation(stations.get(station.storageId()), player, Messages.ONE_AT_A_TIME);
+			station = stations.setState(station, RepairStation.QUOTED);
+			notifyStation(station, player, Messages.ONE_AT_A_TIME);
 			return;
 		}
 		// Idle stays passive unless exactly one damaged whitelist item is present.
-		if (wasIdle && !(any == 1 && damaged == 1)) {
+		if (wasIdle && target == null) {
 			return;
 		}
 		if (any == 0) {
-			stations.setState(station, RepairStation.IDLE);
-			notifyStation(stations.get(station.storageId()), player, Messages.READY);
+			station = stations.setState(station, RepairStation.IDLE);
+			notifyStation(station, player, Messages.READY);
 			return;
 		}
 		// Exactly one whitelisted item.
-		if (damaged == 0) {
-			stations.setState(station, RepairStation.QUOTED);
-			notifyStation(stations.get(station.storageId()), player, Messages.ALREADY_FULL);
-			return;
-		}
-		Item target = firstWhitelisted(items, true);
 		if (target == null) {
-			stations.setState(station, RepairStation.IDLE);
-			notifyStation(stations.get(station.storageId()), player, Messages.READY);
+			station = stations.setState(station, RepairStation.QUOTED);
+			notifyStation(station, player, Messages.ALREADY_FULL);
 			return;
 		}
 		var recipe = RepairPricing.recipeFor(target, settings);
-		stations.setState(station, RepairStation.QUOTED);
-		station = stations.get(station.storageId());
+		station = stations.setState(station, RepairStation.QUOTED);
 		if (recipe.isEmpty()) {
 			Items.ItemDefinition def = target.getDefinition();
 			System.out.println("[RepairChest] No usable crafting recipe for "
@@ -527,8 +484,7 @@ public final class RepairService {
 	private void beginRepair(RepairStation station, Player player) {
 		long storageId = station.storageId();
 		cancelDebounce(storageId);
-		stations.setState(station, RepairStation.REPAIRING);
-		station = stations.get(storageId);
+		station = stations.setState(station, RepairStation.REPAIRING);
 		if (station == null) {
 			return;
 		}
@@ -563,26 +519,26 @@ public final class RepairService {
 			return;
 		}
 		Item[] items = storage.getItems();
-		Item target = firstWhitelisted(items, true);
+		Item target = firstDamagedItem(items);
 		if (target == null) {
 			stations.unlock(station);
-			stations.setState(station, RepairStation.IDLE);
-			notifyStation(stations.get(storageId), player, Messages.READY);
+			station = stations.setState(station, RepairStation.IDLE);
+			notifyStation(station, player, Messages.READY);
 			return;
 		}
 		// Quote while still damaged, then durability, then consume.
 		var recipe = RepairPricing.recipeFor(target, settings);
 		if (recipe.isEmpty()) {
 			stations.unlock(station);
-			stations.setState(station, RepairStation.QUOTED);
-			notifyStation(stations.get(storageId), player, Messages.NO_RECIPE);
+			station = stations.setState(station, RepairStation.QUOTED);
+			notifyStation(station, player, Messages.NO_RECIPE);
 			return;
 		}
 		RepairPricing.Plan materials = RepairPricing.plan(items, target, recipe.get());
 		if (!materials.missing().isEmpty()) {
 			stations.unlock(station);
-			stations.setState(station, RepairStation.QUOTED);
-			notifyStation(stations.get(storageId), player, Messages.needs(materials.missing()),
+			station = stations.setState(station, RepairStation.QUOTED);
+			notifyStation(station, player, Messages.needs(materials.missing()),
 					TextAnchor.UpperLeft);
 			return;
 		}
@@ -591,8 +547,8 @@ public final class RepairService {
 			repairAndConsume(target, def.durability, storage, materials);
 		}
 		stations.unlock(station);
-		stations.setState(station, RepairStation.DONE);
-		notifyStation(stations.get(storageId), player, Messages.COMPLETE);
+		station = stations.setState(station, RepairStation.DONE);
+		notifyStation(station, player, Messages.COMPLETE);
 	}
 
 	/** Restore durability first so a failed material removal cannot leave a broken tool. */
@@ -621,55 +577,21 @@ public final class RepairService {
 		}
 	}
 
-	private int countWhitelisted(Item[] items, boolean damagedOnly) {
-		int count = 0;
-		if (items == null) {
-			return 0;
-		}
-		for (Item item : items) {
-			if (item == null) {
-				continue;
-			}
-			if (!isWhitelisted(item)) {
-				continue;
-			}
-			if (damagedOnly && !isDamaged(item)) {
-				continue;
-			}
-			count++;
-		}
-		return count;
-	}
-
-	private Item firstWhitelisted(Item[] items, boolean damagedOnly) {
+	private Item firstDamagedItem(Item[] items) {
 		if (items == null) {
 			return null;
 		}
 		for (Item item : items) {
-			if (item == null) {
-				continue;
+			if (item != null && isWhitelisted(item) && isDamaged(item)) {
+				return item;
 			}
-			if (!isWhitelisted(item)) {
-				continue;
-			}
-			if (damagedOnly && !isDamaged(item)) {
-				continue;
-			}
-			return item;
 		}
 		return null;
 	}
 
 	private boolean isWhitelisted(Item item) {
-		String kind = itemKind(item);
-		short typeId = typeId(item);
-		int variant = item.getVariant();
-		for (WhitelistEntry entry : whitelist) {
-			if (entry.matches(kind, typeId, variant)) {
-				return true;
-			}
-		}
-		return false;
+		return !(item instanceof Item.ObjectItem || item instanceof Item.ConstructionItem
+				|| item instanceof Item.ClothingItem) && whitelist.containsKey(item.getTypeID());
 	}
 
 	private static boolean isDamaged(Item item) {
@@ -678,32 +600,6 @@ public final class RepairService {
 			return false;
 		}
 		return item.getDurability() < def.durability;
-	}
-
-	private static String itemKind(Item item) {
-		if (item instanceof Item.ObjectItem) {
-			return KIND_OBJECT;
-		}
-		if (item instanceof Item.ConstructionItem) {
-			return KIND_CONSTRUCTION;
-		}
-		if (item instanceof Item.ClothingItem) {
-			return KIND_CLOTHING;
-		}
-		return KIND_ITEM;
-	}
-
-	private static short typeId(Item item) {
-		if (item instanceof Item.ObjectItem objectItem) {
-			return objectItem.getObjectID();
-		}
-		if (item instanceof Item.ConstructionItem constructionItem) {
-			return constructionItem.getConstructionID();
-		}
-		if (item instanceof Item.ClothingItem clothingItem) {
-			return clothingItem.getClothingID();
-		}
-		return item.getTypeID();
 	}
 
 	private void notifyStation(RepairStation station, Player player, String text) {

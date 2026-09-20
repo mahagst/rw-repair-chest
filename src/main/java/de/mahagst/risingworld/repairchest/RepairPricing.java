@@ -50,6 +50,10 @@ public final class RepairPricing {
 	private record IngredientKey(short typeId, String label, boolean consume, Items.Group group) {
 	}
 
+	/** Shared recipe data for the editor and pricing; amounts are per crafting batch. */
+	private record Recipe(int craftAmount, List<Need> ingredients) {
+	}
+
 	private RepairPricing() {
 	}
 
@@ -64,60 +68,69 @@ public final class RepairPricing {
 	static List<Need> rawRecipeIngredients(String itemName, RepairSettings settings,
 			BiFunction<String, Integer, Crafting.Recipe> recipes,
 			Function<String, Items.ItemDefinition> itemDefinitions) {
-		if (itemName == null || itemName.isBlank()) {
-			return List.of();
-		}
-		RepairSettings.ManualRecipe manual = findManual(itemName, settings);
-		if (manual != null) {
-			return rawFromManual(manual, itemDefinitions);
-		}
-		Crafting.Recipe api = recipes.apply(itemName, 0);
-		if (api != null && api.ingredients != null && api.ingredients.length > 0) {
-			var needs = new ArrayList<Need>();
-			for (Crafting.Recipe.Ingredient ingredient : api.ingredients) {
-				if (ingredient == null || ingredient.count <= 0) {
-					continue;
-				}
-				Items.ItemDefinition def = ingredient.itemDef;
-				Items.Group group = ingredient.group;
-				String label;
-				short typeId;
-				if (def != null) {
-					if (def.name == null || def.id <= 0) {
-						continue;
-					}
-					label = def.name;
-					typeId = def.id;
-					group = null;
-				} else if (group != null && group != Items.Group.None) {
-					label = "any " + group.name().toLowerCase(Locale.ROOT);
-					typeId = 0;
-				} else {
-					continue;
-				}
-				boolean fullPriceOnly = group == null && isFullPriceOnly(label, itemName, settings);
-				needs.add(new Need(typeId, ingredient.count, label, ingredient.consume, group, fullPriceOnly));
-			}
-			return List.copyOf(needs);
-		}
-		return List.of();
+		Recipe recipe = resolveRecipe(itemName, 0, settings, recipes, itemDefinitions);
+		return recipe == null ? List.of() : recipe.ingredients();
 	}
 
-	private static List<Need> rawFromManual(RepairSettings.ManualRecipe manual,
+	private static Recipe resolveRecipe(String itemName, int variant, RepairSettings settings,
+			BiFunction<String, Integer, Crafting.Recipe> recipes,
 			Function<String, Items.ItemDefinition> itemDefinitions) {
+		if (itemName == null || itemName.isBlank()) {
+			return null;
+		}
+		RepairSettings.ManualRecipe manual = settings.manualRecipe(itemName);
+		if (manual != null) {
+			var needs = new ArrayList<Need>();
+			for (var ingredient : manual.ingredients()) {
+				if (ingredient.count() <= 0 || ingredient.itemName() == null) {
+					continue;
+				}
+				Items.ItemDefinition def = itemDefinitions.apply(ingredient.itemName());
+				if (def == null || def.name == null || def.id <= 0) {
+					return null;
+				}
+				needs.add(new Need(def.id, ingredient.count(), def.name, ingredient.consume(), null,
+						ingredient.fullPriceOnly()));
+			}
+			return new Recipe(manual.craftAmount(), List.copyOf(needs));
+		}
+		Crafting.Recipe api = recipes.apply(itemName, variant);
+		if (api == null && variant != 0) {
+			api = recipes.apply(itemName, 0);
+		}
+		return fromApi(api, itemName, settings);
+	}
+
+	private static Recipe fromApi(Crafting.Recipe api, String itemName, RepairSettings settings) {
+		if (api == null || api.ingredients == null || api.ingredients.length == 0) {
+			return null;
+		}
 		var needs = new ArrayList<Need>();
-		for (var ingredient : manual.ingredients()) {
-			if (ingredient == null || ingredient.count() <= 0 || ingredient.itemName() == null) {
+		for (Crafting.Recipe.Ingredient ingredient : api.ingredients) {
+			if (ingredient == null || ingredient.count <= 0) {
 				continue;
 			}
-			Items.ItemDefinition def = itemDefinitions.apply(ingredient.itemName());
-			if (def == null || def.name == null || def.id <= 0) {
-				return List.of();
+			Items.ItemDefinition def = ingredient.itemDef;
+			Items.Group group = ingredient.group;
+			String label;
+			short typeId;
+			if (def != null) {
+				if (def.name == null || def.id <= 0) {
+					continue;
+				}
+				label = def.name;
+				typeId = def.id;
+				group = null;
+			} else if (group != null && group != Items.Group.None) {
+				label = "any " + group.name().toLowerCase(Locale.ROOT);
+				typeId = 0;
+			} else {
+				continue;
 			}
-			needs.add(new Need(def.id, ingredient.count(), def.name, ingredient.consume(), null,
-					ingredient.fullPriceOnly()));
+			boolean fullPriceOnly = isFullPriceOnly(label, itemName, settings);
+			needs.add(new Need(typeId, ingredient.count, label, ingredient.consume, group, fullPriceOnly));
 		}
-		return List.copyOf(needs);
+		return new Recipe(api.amount, List.copyOf(needs));
 	}
 
 	/** Empty Optional = no usable recipe (caller shows NO_RECIPE). */
@@ -132,31 +145,8 @@ public final class RepairPricing {
 		if (def == null || def.name == null || def.durability <= 0) {
 			return Optional.empty();
 		}
-		LinkedHashMap<IngredientKey, Long> counts;
-		int craftAmount;
-		RepairSettings.ManualRecipe manual = findManual(def.name, settings);
-		if (manual != null) {
-			counts = collectFromManual(manual, def.name, target.getDurability(), def.durability, settings,
-					itemDefinitions);
-			craftAmount = manual.craftAmount();
-		} else {
-			Crafting.Recipe api = recipes.apply(def.name, target.getVariant());
-			if (api == null) {
-				api = recipes.apply(def.name, 0);
-			}
-			if (api == null || api.ingredients == null || api.ingredients.length == 0 || api.amount <= 0) {
-				return Optional.empty();
-			}
-			counts = collectFromApi(api, def.name, target.getDurability(), def.durability, settings);
-			craftAmount = api.amount;
-		}
-		if (counts == null) {
-			return Optional.empty();
-		}
-		if (counts.isEmpty()) {
-			return Optional.of(List.of());
-		}
-		var quote = scale(counts, target.getDurability(), def.durability, craftAmount, settings);
+		Recipe recipe = resolveRecipe(def.name, target.getVariant(), settings, recipes, itemDefinitions);
+		var quote = quote(recipe, target.getDurability(), def.durability, settings);
 		if (quote.isEmpty() || quote.get().isEmpty()) {
 			return quote;
 		}
@@ -170,17 +160,7 @@ public final class RepairPricing {
 	/** Scale a Crafting.Recipe by damage. Package-visible for unit tests. */
 	static Optional<List<Need>> quoteRecipe(Crafting.Recipe recipe, int durability, int maxDurability,
 			String targetName, RepairSettings settings) {
-		if (recipe == null || recipe.ingredients == null || recipe.ingredients.length == 0 || recipe.amount <= 0) {
-			return Optional.empty();
-		}
-		var counts = collectFromApi(recipe, targetName, durability, maxDurability, settings);
-		if (counts == null) {
-			return Optional.empty();
-		}
-		if (counts.isEmpty()) {
-			return Optional.of(List.of());
-		}
-		return scale(counts, durability, maxDurability, recipe.amount, settings);
+		return quote(fromApi(recipe, targetName, settings), durability, maxDurability, settings);
 	}
 
 	/**
@@ -257,85 +237,29 @@ public final class RepairPricing {
 		return -1;
 	}
 
-	/** null = unusable; empty = already full. */
-	private static LinkedHashMap<IngredientKey, Long> collectFromApi(Crafting.Recipe recipe, String targetName,
-			int durability, int maxDurability, RepairSettings settings) {
-		if (maxDurability <= 0) {
-			return null;
+	private static Optional<List<Need>> quote(Recipe recipe, int durability, int maxDurability,
+			RepairSettings settings) {
+		if (recipe == null || recipe.ingredients().isEmpty() || recipe.craftAmount() <= 0 || maxDurability <= 0) {
+			return Optional.empty();
 		}
 		int current = clamped(durability, maxDurability);
 		if (current == maxDurability) {
-			return new LinkedHashMap<>();
+			return Optional.of(List.of());
 		}
 		boolean fullPriceBand = isFullPriceBand(current, maxDurability, settings);
 		var counts = new LinkedHashMap<IngredientKey, Long>();
-		boolean sawValid = false;
-		for (Crafting.Recipe.Ingredient ingredient : recipe.ingredients) {
-			if (ingredient == null || ingredient.count <= 0) {
-				continue;
-			}
-			Items.ItemDefinition def = ingredient.itemDef;
-			Items.Group group = ingredient.group;
-			String name;
-			if (def != null) {
-				if (def.name == null || def.id <= 0) {
-					continue;
-				}
-				name = def.name;
-				group = null;
-			} else if (group != null && group != Items.Group.None) {
-				name = "any " + group.name().toLowerCase(Locale.ROOT);
-			} else {
-				continue;
-			}
-			sawValid = true;
-			if (!fullPriceBand && isFullPriceOnly(name, targetName, settings)) {
-				continue;
-			}
-			counts.merge(new IngredientKey(def == null ? (short) 0 : def.id, name, ingredient.consume, group),
-					(long) ingredient.count, Long::sum);
-		}
-		return sawValid && !counts.isEmpty() ? counts : null;
-	}
-
-	/** null = unusable; empty = already full. */
-	private static LinkedHashMap<IngredientKey, Long> collectFromManual(RepairSettings.ManualRecipe manual,
-			String targetName, int durability, int maxDurability, RepairSettings settings,
-			Function<String, Items.ItemDefinition> itemDefinitions) {
-		if (manual.ingredients().isEmpty() || manual.craftAmount() <= 0 || maxDurability <= 0) {
-			return null;
-		}
-		int current = clamped(durability, maxDurability);
-		if (current == maxDurability) {
-			return new LinkedHashMap<>();
-		}
-		boolean fullPriceBand = isFullPriceBand(current, maxDurability, settings);
-		var counts = new LinkedHashMap<IngredientKey, Long>();
-		boolean sawValid = false;
-		for (var ingredient : manual.ingredients()) {
-			if (ingredient == null || ingredient.count() <= 0 || ingredient.itemName() == null) {
-				continue;
-			}
-			Items.ItemDefinition def = itemDefinitions.apply(ingredient.itemName());
-			if (def == null || def.name == null || def.id <= 0) {
-				return null;
-			}
-			sawValid = true;
+		for (Need ingredient : recipe.ingredients()) {
 			if (!fullPriceBand && ingredient.fullPriceOnly()) {
 				continue;
 			}
-			counts.merge(new IngredientKey(def.id, def.name, ingredient.consume(), null),
-					(long) ingredient.count(), Long::sum);
+			counts.merge(new IngredientKey(ingredient.typeId(), ingredient.label(), ingredient.consume(), ingredient.group()),
+					(long) ingredient.amount(), Long::sum);
 		}
-		return sawValid && !counts.isEmpty() ? counts : null;
-	}
-
-	private static Optional<List<Need>> scale(LinkedHashMap<IngredientKey, Long> counts, int durability,
-			int maxDurability, int craftAmount, RepairSettings settings) {
-		int current = clamped(durability, maxDurability);
-		boolean fullPriceBand = isFullPriceBand(current, maxDurability, settings);
+		if (counts.isEmpty()) {
+			return Optional.empty();
+		}
 		long charged = fullPriceBand ? maxDurability : maxDurability - current;
-		long denominator = (long) maxDurability * craftAmount;
+		long denominator = (long) maxDurability * recipe.craftAmount();
 		var needs = new ArrayList<Need>();
 		for (var entry : counts.entrySet()) {
 			IngredientKey key = entry.getKey();
@@ -345,15 +269,6 @@ public final class RepairPricing {
 			needs.add(new Need(key.typeId(), amount, key.label(), key.consume(), key.group()));
 		}
 		return Optional.of(List.copyOf(needs));
-	}
-
-	private static RepairSettings.ManualRecipe findManual(String targetName, RepairSettings settings) {
-		for (var recipe : settings.manualRecipes()) {
-			if (recipe.targetName().equals(targetName)) {
-				return recipe;
-			}
-		}
-		return null;
 	}
 
 	private static int clamped(int durability, int maxDurability) {

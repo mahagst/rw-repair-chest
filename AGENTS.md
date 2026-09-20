@@ -60,7 +60,7 @@ settings.manualRecipes for target else API getRecipe(name, variant) else variant
 
 Whitelist (SQLite mirror, replaced on start/reload from JSON `whitelist`) gates repairability -- a recipe alone is not enough. No free / gold-only repair if recipe missing. Edit whitelist and repair recipes in the OZ Einstellungen UI or in `settings.json`. JSON stays the source of truth. A `manualRecipes` entry for a target **overrides the game crafting recipe for RepairChest only**; in-game crafting is unchanged. Changing whitelist/settings never clears chest contents; the only world mutation that removes items is repair consume via `Storage.removeItem(slot, amount)` after durability restore, and only for non-durable planned mats.
 
-Optional OZ Tools UI (soft-dep): if plugin `"OZ - Tools"` is present, `oz.OzWhitelistUi` registers under the **Einstellungen** tab (not PluginSettings). Whitelist add uses native `Player.showItemSelectionMenu`; recipe amount uses `showInputMessageBox`; add/remove ingredient and full-price-only switches write `settings.json` immediately then `applySettings`. Item list and edit buttons only for `isAllowed` (same gate as commands); others see "Admins only". OZ still lists RepairChest in the global plugin sidebar. Without OZ the plugin runs as before (JSON + commands). Core classes must not `import de.omegazirkel...`; load the UI via `Class.forName` + invoke. OZ has no `unregisterPlayerPluginSettings` -- disable only clears a flag (overlay entry may remain until restart).
+Optional OZ Tools UI (soft-dep): if plugin `"OZ - Tools"` is present, `oz.OzWhitelistUi` registers under the **Einstellungen** tab (not PluginSettings). Whitelist add uses native `Player.showItemSelectionMenu`; recipe amount uses `showInputMessageBox`; add/remove ingredient and full-price-only switches prepare the complete edit in RAM, save `settings.json` once, then apply. Recipe-only edits do not rewrite the SQLite whitelist. Item list and edit buttons only for `isAllowed` (same gate as commands); others see "Admins only". OZ still lists RepairChest in the global plugin sidebar. Without OZ the plugin runs as before (JSON + commands). Core classes must not `import de.omegazirkel...`; load the UI via `Class.forName` + invoke. OZ has no `unregisterPlayerPluginSettings` -- disable only clears a flag (overlay entry may remain until restart).
 
 ## Lock / API pitfalls
 
@@ -72,18 +72,18 @@ Optional OZ Tools UI (soft-dep): if plugin `"OZ - Tools"` is present, `oz.OzWhit
 
 `settings.json` = operator knobs. One SQLite file per world: `getPath() + "/" + World.getName() + ".db"` (path-unsafe chars become `_`). Stations and a whitelist mirror live there. `foreign_keys=ON`, prefer `journal_mode=DELETE`, checkpoint on disable. Reload does not touch station rows.
 
-One-shot file migrate on enable: if `repair.db` exists and the world db does not, `LegacyRespawnDbMigration` moves it (plus `-wal`/`-shm`). Delete that class once old installs are gone.
+One-shot file migrate on enable: if `repair.db` exists and the world db does not, `RepairChestPlugin.migrateLegacyDatabase` moves it (plus `-wal`/`-shm`). Remove that method once old installs are gone.
 
 RAM mirrors registered storage/sign ids; SQLite is source of truth (add after insert, remove only in `drop`). Identity: storage + `creation_date`; object type + position within `interactDistance` when loaded; bad sign -> unlink + blank, chest stays. No blind repair onto a replaced chest.
 
-Schema: `repair_stations` (name PK, storage/sign identity + state), `repair_whitelist` (kind + type_id, variant NULL = any).
+Schema: `repair_stations` (name PK, storage/sign identity + state), `repair_whitelist` (kind + type_id, variant NULL = any). Whitelist writes always use kind `item` and NULL variant; runtime uses an item-ID map and excludes object, construction and clothing items.
 
 ## Layout
 
 Package `de.mahagst.risingworld.repairchest` -- one JAR. OZ-only code lives in subpackage `oz`. Prefer deleting wrappers over new layers.
 
 ```text
-RepairChestPlugin   -- lifecycle only; OZ UI via reflection
+RepairChestPlugin   -- lifecycle + legacy DB migration; OZ UI via reflection
 RepairCommands      -- commands + storage/sign events
 RepairService       -- put/take/scan/repair + timers; whitelist and recipe edits
 StationRegistry     -- RAM index, identity, lock/sign
@@ -92,7 +92,7 @@ RepairRepository    -- SQLite
 RepairSettings      -- record + built-in defaults() + withWhitelist
 RepairSettingsStore -- settings.json load/save
 oz/OzWhitelistUi    -- optional Einstellungen panel (OZ imports only here)
-Messages, RepairStation, WhitelistEntry
+Messages, RepairStation
 ```
 
 **Not in v1:** YAML price tables, multi-sign, multi-item repair, client mods, OZ PluginSettings for fees/timers. OZ stays `provided` (not shaded). Runtime stays standalone without `Plugins/OZTools/`.

@@ -57,8 +57,7 @@ final class StationRegistry {
 				}
 			}
 			unlock(current);
-			setState(current, RepairStation.IDLE);
-			current = get(station.storageId());
+			current = setState(current, RepairStation.IDLE);
 			if (current != null && current.hasSign()) {
 				updateSign(current, Messages.READY);
 			}
@@ -89,12 +88,15 @@ final class StationRegistry {
 		indexSign(station);
 	}
 
-	void setState(RepairStation station, String state) {
+	/** Persist the state and return the updated RAM entry. Identity indexes stay unchanged. */
+	RepairStation setState(RepairStation station, String state) {
 		repository.setState(station.storageId(), state);
 		RepairStation current = get(station.storageId());
 		if (current != null) {
-			put(current.withState(state));
+			current = current.withState(state);
+			stationsByStorageId.put(current.storageId(), current);
 		}
+		return current;
 	}
 
 	boolean verifyOrDrop(RepairStation station) {

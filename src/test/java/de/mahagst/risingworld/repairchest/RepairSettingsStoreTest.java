@@ -24,6 +24,16 @@ class RepairSettingsStoreTest {
 	}
 
 	@Test
+	void savesBatchRecipesAndReusableIngredientsWithoutChangingTheJsonFormat(@TempDir Path dir) throws Exception {
+		var settings = RepairSettings.defaults().withManualRecipe(new RepairSettings.ManualRecipe("bow1", 2, List.of(
+				new RepairSettings.ManualIngredient("ironplate", 3, true, true),
+				new RepairSettings.ManualIngredient("knife", 1, false, false))));
+		var store = new RepairSettingsStore(dir.resolve("settings.json").toString());
+		store.save(settings);
+		assertEquals(settings, store.load().orElseThrow());
+	}
+
+	@Test
 	void objectWhitelistIsRejected() {
 		assertTrue(RepairSettingsStore.parse("""
 				{
@@ -150,6 +160,6 @@ class RepairSettingsStoreTest {
 	}
 
 	private static String toJson(RepairSettings settings) {
-		return new com.google.gson.Gson().toJson(RepairSettingsStore.FileDto.from(settings));
+		return new com.google.gson.Gson().toJson(settings);
 	}
 }

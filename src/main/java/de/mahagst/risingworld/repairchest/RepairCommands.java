@@ -20,11 +20,9 @@ import net.risingworld.api.objects.world.ObjectElement;
 /** Operator commands and station storage/sign events. */
 public final class RepairCommands implements Listener {
 	private final RepairService repairService;
-	private final RepairSettingsStore store;
 
-	public RepairCommands(RepairService repairService, RepairSettingsStore store) {
+	public RepairCommands(RepairService repairService) {
 		this.repairService = repairService;
-		this.store = store;
 	}
 
 	@EventMethod
@@ -148,7 +146,23 @@ public final class RepairCommands implements Listener {
 			player.sendTextMessage(Messages.USAGE_MAKE_SIGN);
 			return;
 		}
-		withFocusedSign(player, (p, object, sign) -> repairService.registerSign(p, object, sign, name));
+		player.getObjectElementInLineOfSight(repairService.settings().interactDistance(), object -> {
+			if (object == null) {
+				player.sendTextMessage(Messages.NO_SIGN_IN_FOCUS);
+				return;
+			}
+			var def = object.getDefinition();
+			if (def == null || def.type != Objects.Type.Sign) {
+				player.sendTextMessage(Messages.NOT_A_SIGN);
+				return;
+			}
+			Sign sign = World.getSign(object.getGlobalID());
+			if (sign == null || !sign.isValid()) {
+				player.sendTextMessage(Messages.NOT_A_SIGN);
+				return;
+			}
+			repairService.registerSign(player, object, sign, name);
+		});
 	}
 
 	private void withFocusedChest(Player player, FocusedChestHandler handler) {
@@ -170,33 +184,8 @@ public final class RepairCommands implements Listener {
 		});
 	}
 
-	private void withFocusedSign(Player player, FocusedSignHandler handler) {
-		player.getObjectElementInLineOfSight(repairService.settings().interactDistance(), object -> {
-			if (object == null) {
-				player.sendTextMessage(Messages.NO_SIGN_IN_FOCUS);
-				return;
-			}
-			var def = object.getDefinition();
-			if (def == null || def.type != Objects.Type.Sign) {
-				player.sendTextMessage(Messages.NOT_A_SIGN);
-				return;
-			}
-			Sign sign = World.getSign(object.getGlobalID());
-			if (sign == null || !sign.isValid()) {
-				player.sendTextMessage(Messages.NOT_A_SIGN);
-				return;
-			}
-			handler.handle(player, object, sign);
-		});
-	}
-
 	private void reload(Player player) {
-		var loaded = store.load();
-		if (loaded.isPresent()) {
-			repairService.applySettings(loaded.get());
-		} else {
-			repairService.rebuildSettingsFromDatabase();
-		}
+		repairService.reloadSettings();
 		player.sendTextMessage(Messages.settingsReloaded(repairService.settings().whitelist().size()));
 	}
 
@@ -220,8 +209,4 @@ public final class RepairCommands implements Listener {
 		void handle(Player player, ObjectElement object, Storage storage);
 	}
 
-	@FunctionalInterface
-	private interface FocusedSignHandler {
-		void handle(Player player, ObjectElement object, Sign sign);
-	}
 }

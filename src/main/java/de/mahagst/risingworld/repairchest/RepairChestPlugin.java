@@ -1,5 +1,10 @@
 package de.mahagst.risingworld.repairchest;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
 import net.risingworld.api.Plugin;
 import net.risingworld.api.World;
 import net.risingworld.api.database.Database;
@@ -17,7 +22,7 @@ public class RepairChestPlugin extends Plugin {
 	@Override
 	public void onEnable() {
 		String dbFile = worldDbFileName();
-		LegacyRespawnDbMigration.run(getPath(), dbFile);
+		migrateLegacyDatabase(dbFile);
 		database = getSQLiteConnection(getPath() + "/" + dbFile);
 		if (database == null) {
 			System.out.println("[RepairChest] Failed to open SQLite database: " + dbFile);
@@ -29,7 +34,7 @@ public class RepairChestPlugin extends Plugin {
 		RepairSettings settings = store.loadOrCreate(repository.whitelistLabels());
 		repairService = new RepairService(repository, settings, store, this::enqueue);
 		repairService.start();
-		commands = new RepairCommands(repairService, store);
+		commands = new RepairCommands(repairService);
 		registerEventListener(commands);
 		tryRegisterOzUi();
 		System.out.println("[RepairChest] enabled");
@@ -81,6 +86,34 @@ public class RepairChestPlugin extends Plugin {
 			System.out.println("[RepairChest] Could not unregister OZ settings UI: " + e.getMessage());
 		}
 		ozWhitelistUi = null;
+	}
+
+	/** One-time upgrade from repair.db, including SQLite sidecars. Existing world DBs win. */
+	private void migrateLegacyDatabase(String dbFile) {
+		Path dir = Path.of(getPath());
+		Path legacy = dir.resolve("repair.db");
+		if (dbFile.equals("repair.db") || !Files.isRegularFile(legacy)) {
+			return;
+		}
+		Path target = dir.resolve(dbFile);
+		if (Files.exists(target)) {
+			System.out.println("[RepairChest] Legacy repair.db present, but " + dbFile
+					+ " already exists -- skip migrate, leave legacy file.");
+			return;
+		}
+		try {
+			Files.move(legacy, target);
+			for (String suffix : new String[] { "-wal", "-shm" }) {
+				Path sidecar = dir.resolve("repair.db" + suffix);
+				if (Files.isRegularFile(sidecar)) {
+					Files.move(sidecar, dir.resolve(dbFile + suffix), StandardCopyOption.REPLACE_EXISTING);
+				}
+			}
+			System.out.println("[RepairChest] Migrated repair.db -> " + dbFile);
+		} catch (IOException e) {
+			System.out.println("[RepairChest] Failed to migrate repair.db -> " + dbFile + ": " + e.getMessage());
+			e.printStackTrace();
+		}
 	}
 
 	/**

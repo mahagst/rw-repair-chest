@@ -97,6 +97,20 @@ class RepairPricingTest {
 	}
 
 	@Test
+	void fullPriceOnlyRulesStillApplyToGroupIngredients() {
+		var settings = RepairSettingsStore.parse("""
+				{"fullPriceOnlyIngredients": [{"ingredientName": "any knife", "forTargets": ["bow1"]}]}
+				""").orElseThrow();
+		var tool = ingredient(0, "unused", 1);
+		tool.itemDef = null;
+		tool.group = Items.Group.Knife;
+		tool.consume = false;
+		var recipe = recipe(ingredient(470, "ironplate", 16), tool);
+		assertEquals(1, RepairPricing.quoteRecipe(recipe, 500, 1000, "bow1", settings).orElseThrow().size());
+		assertEquals(2, RepairPricing.quoteRecipe(recipe, 150, 1000, "bow1", settings).orElseThrow().size());
+	}
+
+	@Test
 	void handlesLargeDurabilityWithoutOverflow() {
 		var recipe = recipe(ingredient(470, "ironplate", Integer.MAX_VALUE));
 		assertEquals(Integer.MAX_VALUE,
@@ -248,6 +262,39 @@ class RepairPricingTest {
 		when(target.getDurability()).thenReturn(1000);
 		assertTrue(RepairPricing.recipeFor(target, SETTINGS, (name, variant) -> recipe, name -> gold).orElseThrow()
 				.isEmpty());
+	}
+
+	@Test
+	void fullyFilteredRecipesNeverBecomeGoldOnlyRepairs() {
+		var targetDef = definition(134, "miningdrill");
+		targetDef.durability = 1000;
+		var target = item(134, 0, 1);
+		when(target.getDefinition()).thenReturn(targetDef);
+		when(target.getDurability()).thenReturn(500);
+		var api = recipe(ingredient(145, "circuitboard", 1));
+		var manual = SETTINGS.withManualRecipe(new RepairSettings.ManualRecipe("miningdrill", List.of(
+				new RepairSettings.ManualIngredient("circuitboard", 1, true, true))));
+		for (var settings : List.of(SETTINGS, manual)) {
+			assertTrue(RepairPricing.recipeFor(target, settings, (name, variant) -> api,
+					name -> definition(145, name)).isEmpty());
+		}
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "500, 1", "150, 3" })
+	void manualBatchRecipeFiltersBeforeCombiningAndRounding(int durability, int expected) {
+		var settings = SETTINGS.withManualRecipe(new RepairSettings.ManualRecipe("bow1", 2, List.of(
+				new RepairSettings.ManualIngredient("ironplate", 3),
+				new RepairSettings.ManualIngredient("ironplate", 3, true, true))));
+		var targetDef = definition(195, "bow1");
+		targetDef.durability = 1000;
+		var target = item(195, 0, 1);
+		when(target.getDefinition()).thenReturn(targetDef);
+		when(target.getDurability()).thenReturn(durability);
+		var needs = RepairPricing.recipeFor(target, settings, (name, variant) -> null,
+				name -> definition(name.equals("goldingot") ? 451 : 470, name)).orElseThrow();
+		assertEquals(expected, needs.get(0).amount());
+		assertEquals(5, needs.get(1).amount());
 	}
 
 	@Test

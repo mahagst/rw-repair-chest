@@ -4,7 +4,10 @@ import static de.mahagst.risingworld.repairchest.RecipeFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +16,79 @@ import net.risingworld.api.objects.Item;
 import net.risingworld.api.objects.Storage;
 
 class RepairServiceTest {
+	@Test
+	void firstRecipeEditSavesOnceWithoutRewritingWhitelist() throws Exception {
+		var repository = mock(RepairRepository.class);
+		var store = mock(RepairSettingsStore.class);
+		var service = new RepairService(repository, RepairSettings.defaults(), store, Runnable::run);
+		var material = new RepairPricing.Need((short) 470, 16, "ironplate", true, null);
+		try (var pricing = mockStatic(RepairPricing.class)) {
+			pricing.when(() -> RepairPricing.rawRecipeIngredients("bow1", service.settings()))
+					.thenReturn(List.of(material));
+			assertNull(service.setIngredientAmount(" bow1 ", " ironplate ", 9));
+		}
+		assertEquals(9, service.settings().manualRecipe("bow1").ingredients().get(0).count());
+		verify(store).save(service.settings());
+		verifyNoMoreInteractions(store);
+		verifyNoInteractions(repository);
+	}
+
+	@Test
+	void rejectedRecipeEditDoesNotLeaveAnOverrideBehind() {
+		var repository = mock(RepairRepository.class);
+		var store = mock(RepairSettingsStore.class);
+		var original = RepairSettings.defaults();
+		var service = new RepairService(repository, original, store, Runnable::run);
+		try (var pricing = mockStatic(RepairPricing.class)) {
+			pricing.when(() -> RepairPricing.rawRecipeIngredients("bow1", original)).thenReturn(List.of());
+			assertEquals("Ingredient not in recipe: ironplate", service.removeIngredient("bow1", "ironplate"));
+		}
+		assertSame(original, service.settings());
+		verifyNoInteractions(store, repository);
+	}
+
+	@Test
+	void failedSaveKeepsThePreviousSettings() throws Exception {
+		var repository = mock(RepairRepository.class);
+		var store = mock(RepairSettingsStore.class);
+		var original = RepairSettings.defaults();
+		var service = new RepairService(repository, original, store, Runnable::run);
+		doThrow(new IOException("Disk full")).when(store).save(any());
+		assertEquals("Could not save settings.json", service.setIngredientAmount("morningstar1", "ironplate", 9));
+		assertSame(original, service.settings());
+		verifyNoInteractions(repository);
+	}
+
+	@Test
+	void recipeActionsPreserveOtherSettings() throws Exception {
+		var repository = mock(RepairRepository.class);
+		var store = mock(RepairSettingsStore.class);
+		var original = RepairSettings.defaults();
+		var service = new RepairService(repository, original, store, Runnable::run);
+		assertNull(service.setIngredientFullPriceOnly("morningstar1", "ironplate", true));
+		assertNull(service.addIngredient("morningstar1", "stick"));
+		assertNull(service.removeIngredient("morningstar1", "tungstenplate"));
+		var ingredients = service.settings().manualRecipe("morningstar1").ingredients();
+		assertEquals(List.of(new RepairSettings.ManualIngredient("ironplate", 12, true, true),
+				new RepairSettings.ManualIngredient("stick", 1)), ingredients);
+		assertEquals(original.whitelist(), service.settings().whitelist());
+		assertEquals(original.goldFee(), service.settings().goldFee());
+		verify(store, times(3)).save(any());
+		verifyNoInteractions(repository);
+	}
+
+	@Test
+	void explicitReloadRefreshesEvenAnUnchangedWhitelist() {
+		var repository = mock(RepairRepository.class);
+		var store = mock(RepairSettingsStore.class);
+		var settings = RepairSettings.defaults().withWhitelist(List.of());
+		var service = new RepairService(repository, settings, store, Runnable::run);
+		when(store.load()).thenReturn(Optional.of(settings));
+		service.reloadSettings();
+		verify(repository).replaceWhitelist(Map.of());
+		verifyNoMoreInteractions(repository);
+	}
+
 	@Test
 	void restoresDurabilityBeforeConsumingRecipeMaterialsAndGold() {
 		Item target = item(134, 0, 1);
