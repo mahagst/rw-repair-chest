@@ -3,6 +3,7 @@ package de.mahagst.risingworld.repairchest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Operator knobs. {@code settings.json} is the live source; {@link #defaults()} seeds a missing file
@@ -23,8 +24,8 @@ public record RepairSettings(
 		 */
 		List<FullPriceOnlyIngredient> fullPriceOnlyIngredients,
 		/**
-		 * Fallback recipes when {@code Definitions.getRecipe} has none (e.g. morningstar1).
-		 * API recipes always win when present.
+		 * RepairChest overrides for a target. When present, repair pricing uses this instead of
+		 * the game crafting recipe. In-game crafting is unchanged.
 		 */
 		List<ManualRecipe> manualRecipes,
 		Set<String> allowedChestTypes,
@@ -48,10 +49,18 @@ public record RepairSettings(
 		}
 	}
 
-	/** One ingredient line; {@code itemName} is resolved via {@code Definitions.getItemDefinition}. */
-	public record ManualIngredient(String itemName, int count, boolean consume) {
+	/**
+	 * One ingredient line; {@code itemName} is resolved via {@code Definitions.getItemDefinition}.
+	 *
+	 * @param fullPriceOnly charged only in the full-price durability band (like circuitboard)
+	 */
+	public record ManualIngredient(String itemName, int count, boolean consume, boolean fullPriceOnly) {
 		public ManualIngredient(String itemName, int count) {
-			this(itemName, count, true);
+			this(itemName, count, true, false);
+		}
+
+		public ManualIngredient(String itemName, int count, boolean consume) {
+			this(itemName, count, consume, false);
 		}
 	}
 
@@ -63,6 +72,113 @@ public record RepairSettings(
 	}
 
 	public RepairSettings withWhitelist(List<String> names) {
+		return copy(fullPriceOnlyIngredients, manualRecipes, names);
+	}
+
+	/** Replace or append a manual recipe for {@code recipe.targetName()}. */
+	public RepairSettings withManualRecipe(ManualRecipe recipe) {
+		if (recipe == null || recipe.targetName() == null || recipe.targetName().isBlank()) {
+			return this;
+		}
+		String target = recipe.targetName();
+		var next = new ArrayList<ManualRecipe>();
+		boolean replaced = false;
+		for (ManualRecipe existing : manualRecipes) {
+			if (!replaced && existing.targetName().equals(target)) {
+				next.add(recipe);
+				replaced = true;
+			} else {
+				next.add(existing);
+			}
+		}
+		if (!replaced) {
+			next.add(recipe);
+		}
+		return copy(fullPriceOnlyIngredients, next, whitelist);
+	}
+
+	public ManualRecipe manualRecipe(String targetName) {
+		if (targetName == null) {
+			return null;
+		}
+		for (ManualRecipe recipe : manualRecipes) {
+			if (recipe.targetName().equals(targetName)) {
+				return recipe;
+			}
+		}
+		return null;
+	}
+
+	public RepairSettings withIngredientCount(String targetName, String itemName, int count) {
+		return mapIngredient(targetName, itemName,
+				old -> new ManualIngredient(old.itemName(), count, old.consume(), old.fullPriceOnly()));
+	}
+
+	public RepairSettings withIngredientFullPriceOnly(String targetName, String itemName, boolean fullPriceOnly) {
+		return mapIngredient(targetName, itemName,
+				old -> new ManualIngredient(old.itemName(), old.count(), old.consume(), fullPriceOnly));
+	}
+
+	public RepairSettings addingIngredient(String targetName, ManualIngredient ingredient) {
+		ManualRecipe current = manualRecipe(targetName);
+		if (current == null || ingredient == null || ingredient.itemName() == null || ingredient.itemName().isBlank()) {
+			return this;
+		}
+		String name = ingredient.itemName();
+		for (ManualIngredient existing : current.ingredients()) {
+			if (existing.itemName().equals(name)) {
+				return this;
+			}
+		}
+		var ings = new ArrayList<>(current.ingredients());
+		ings.add(ingredient);
+		return withManualRecipe(new ManualRecipe(current.targetName(), current.craftAmount(), ings));
+	}
+
+	public RepairSettings removingIngredient(String targetName, String itemName) {
+		ManualRecipe current = manualRecipe(targetName);
+		if (current == null || itemName == null) {
+			return this;
+		}
+		var ings = new ArrayList<ManualIngredient>();
+		boolean removed = false;
+		for (ManualIngredient existing : current.ingredients()) {
+			if (!removed && existing.itemName().equals(itemName)) {
+				removed = true;
+			} else {
+				ings.add(existing);
+			}
+		}
+		if (!removed) {
+			return this;
+		}
+		return withManualRecipe(new ManualRecipe(current.targetName(), current.craftAmount(), ings));
+	}
+
+	private RepairSettings mapIngredient(String targetName, String itemName,
+			Function<ManualIngredient, ManualIngredient> mapper) {
+		ManualRecipe current = manualRecipe(targetName);
+		if (current == null || itemName == null) {
+			return this;
+		}
+		var ings = new ArrayList<ManualIngredient>();
+		boolean found = false;
+		for (ManualIngredient existing : current.ingredients()) {
+			if (!found && existing.itemName().equals(itemName)) {
+				ings.add(mapper.apply(existing));
+				found = true;
+			} else {
+				ings.add(existing);
+			}
+		}
+		if (!found) {
+			return this;
+		}
+		return withManualRecipe(new ManualRecipe(current.targetName(), current.craftAmount(), ings));
+	}
+
+	private RepairSettings copy(List<FullPriceOnlyIngredient> fullPriceOnly, List<ManualRecipe> recipes,
+			List<String> names) {
 		return new RepairSettings(
 				debounceSeconds,
 				postTakeScanSeconds,
@@ -71,8 +187,8 @@ public record RepairSettings(
 				fullPriceRemainingPercent,
 				goldFee,
 				goldItemName,
-				fullPriceOnlyIngredients,
-				manualRecipes,
+				fullPriceOnly,
+				recipes,
 				allowedChestTypes,
 				names);
 	}

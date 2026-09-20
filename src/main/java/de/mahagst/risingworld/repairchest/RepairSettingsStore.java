@@ -18,8 +18,7 @@ import com.google.gson.JsonSyntaxException;
 
 /**
  * Operator config file ({@code settings.json}). SQLite keeps world state only.
- * The optional OZ UI writes this same file via {@link RepairService#addRepairable}
- * / {@link RepairService#removeRepairable}.
+ * The optional OZ UI writes this same file via {@link RepairService} whitelist and recipe edits.
  */
 public final class RepairSettingsStore {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -143,7 +142,7 @@ public final class RepairSettingsStore {
 				var ingredients = new ArrayList<ManualIngredientDto>();
 				for (var ingredient : recipe.ingredients()) {
 					ingredients.add(new ManualIngredientDto(ingredient.itemName(), ingredient.count(),
-							ingredient.consume()));
+							ingredient.consume(), ingredient.fullPriceOnly()));
 				}
 				dto.manualRecipes.add(new ManualRecipeDto(recipe.targetName(), recipe.craftAmount(), ingredients));
 			}
@@ -237,14 +236,10 @@ public final class RepairSettingsStore {
 							continue;
 						}
 						boolean consume = ingredient.consume == null || ingredient.consume;
+						boolean fullPriceOnly = Boolean.TRUE.equals(ingredient.fullPriceOnly);
 						ingredients.add(new RepairSettings.ManualIngredient(
-								ingredient.itemName.trim(), ingredient.count, consume));
+								ingredient.itemName.trim(), ingredient.count, consume, fullPriceOnly));
 					}
-				}
-				if (ingredients.isEmpty()) {
-					System.out.println("[RepairChest] Skipping manualRecipes entry without ingredients: "
-							+ dto.targetName.trim());
-					continue;
 				}
 				int amount = dto.craftAmount != null && dto.craftAmount > 0 ? dto.craftAmount : 1;
 				recipes.add(new RepairSettings.ManualRecipe(dto.targetName.trim(), amount, ingredients));
@@ -315,14 +310,16 @@ public final class RepairSettingsStore {
 		String itemName;
 		Integer count;
 		Boolean consume;
+		Boolean fullPriceOnly;
 
 		ManualIngredientDto() {
 		}
 
-		ManualIngredientDto(String itemName, Integer count, Boolean consume) {
+		ManualIngredientDto(String itemName, Integer count, Boolean consume, Boolean fullPriceOnly) {
 			this.itemName = itemName;
 			this.count = count;
 			this.consume = consume;
+			this.fullPriceOnly = fullPriceOnly;
 		}
 	}
 

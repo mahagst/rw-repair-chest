@@ -1,16 +1,16 @@
 package de.mahagst.risingworld.repairchest.oz;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
+import de.mahagst.risingworld.repairchest.RepairPricing;
 import de.mahagst.risingworld.repairchest.RepairService;
 import de.omegazirkel.risingworld.tools.ui.BasePlayerPluginSettingsPanel;
 import de.omegazirkel.risingworld.tools.ui.ButtonFactory;
 import de.omegazirkel.risingworld.tools.ui.OZUIElement;
 import de.omegazirkel.risingworld.tools.ui.PlayerPluginSettings;
 import de.omegazirkel.risingworld.tools.ui.PlayerPluginSettingsOverlay;
-import de.omegazirkel.risingworld.tools.ui.table.TableCell;
-import de.omegazirkel.risingworld.tools.ui.table.TableRow;
-import de.omegazirkel.risingworld.tools.ui.table.TableScrollView;
 import net.risingworld.api.assets.TextureAsset;
 import net.risingworld.api.definitions.Definitions;
 import net.risingworld.api.definitions.Items;
@@ -19,24 +19,43 @@ import net.risingworld.api.ui.UIElement;
 import net.risingworld.api.ui.UILabel;
 import net.risingworld.api.ui.UIScrollView;
 import net.risingworld.api.ui.UITarget;
+import net.risingworld.api.ui.style.Align;
 import net.risingworld.api.ui.style.DisplayStyle;
 import net.risingworld.api.ui.style.FlexDirection;
+import net.risingworld.api.ui.style.Justify;
+import net.risingworld.api.ui.style.Pivot;
 import net.risingworld.api.ui.style.ScaleMode;
+import net.risingworld.api.ui.style.TextAnchor;
 import net.risingworld.api.ui.style.Unit;
 import net.risingworld.api.utils.ItemData;
 
 /**
  * Optional OZ Tools panel under Einstellungen. Loaded via reflection so the core
  * plugin stays usable without OZ on the server.
+ * <p>
+ * Each whitelist item is an accordion block: a header row plus, when expanded,
+ * a separate inset recipe panel. Amount, add/remove and full-price-only save
+ * immediately to settings.json (amount via input popup).
  */
 public final class OzWhitelistUi extends PlayerPluginSettings {
 	private static final String OZ_OVERLAY_ATTRIBUTE = "tools.ui.overlay";
-	private static final List<String> COLUMNS = List.of("Icon", "Name", "Id", "Action");
-	private static final List<Float> COLUMN_WIDTHS = List.of(10f, 37f, 28f, 25f);
+	private static final float RECIPE_ICON_SLOT = 24f;
+	private static final float RECIPE_AMOUNT_WIDTH = 56f;
+	private static final float RECIPE_NAME_WIDTH = 140f;
+	private static final float RECIPE_FULL_WIDTH = 32f;
+	private static final float RECIPE_ACTION_WIDTH = 64f;
+	private static final float RECIPE_COL_GAP = 4f;
+
+	/** Inset recipe-panel fill against the dark settings background. */
+	private static final float[] RECIPE_BG = { 0.16f, 0.18f, 0.22f, 0.95f };
+	/** Soft gold left edge matching the OZ accent. */
+	private static final float[] RECIPE_ACCENT = { 0.72f, 0.58f, 0.28f, 0.85f };
+	private static final float[] RECIPE_TEXT = { 0.72f, 0.76f, 0.82f, 1f };
 
 	private static volatile boolean registered;
 
 	private final RepairService service;
+	private final Set<String> expanded = new HashSet<>();
 	private String lastStatus;
 
 	private OzWhitelistUi(String pluginName, String version, RepairService service) {
@@ -92,62 +111,313 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			if (ui.lastStatus != null && !ui.lastStatus.isBlank()) {
 				body.addChild(line(ui.lastStatus, 14f));
 			}
-			body.addChild(buildTable());
+			body.addChild(buildAccordionList());
 			flexWrapper.addChild(body);
 		}
 
-		private TableScrollView buildTable() {
-			var names = ui.service.settings().whitelist();
-			TableScrollView table = new TableScrollView(COLUMNS, COLUMN_WIDTHS);
-			table.style.width.set(100f, Unit.Percent);
-			hideTableHorizontalScroll(table);
-			float rows = names.size() + 1f;
-			table.setScrollBodyHeight(Math.min(360f, Math.max(64f, rows * 34f)));
-			for (String name : names) {
-				table.addRow(itemRow(name));
+		private OZUIElement buildAccordionList() {
+			OZUIElement list = fullWidthColumn();
+			for (String name : ui.service.settings().whitelist()) {
+				list.addChild(itemBlock(name));
 			}
-			table.addRow(addRow());
-			return table;
+			list.addChild(addBar());
+			return list;
 		}
 
-		private TableRow itemRow(String name) {
+		private OZUIElement itemBlock(String name) {
+			boolean open = ui.expanded.contains(name);
+			OZUIElement block = fullWidthColumn();
+			block.addChild(itemHeader(name, open));
+			if (open) {
+				block.addChild(recipePanel(name));
+			}
+			return block;
+		}
+
+		private OZUIElement itemHeader(String name, boolean open) {
 			Items.ItemDefinition def = Definitions.getItemDefinition(name);
-			String idText = def != null ? name + " (" + def.id + ")" : name;
 			OZUIElement remove = ButtonFactory.danger("Remove", event -> removeItem(name));
 			remove.setSize(78f, 24f, false);
-			return new TableRow(List.of(
-					new TableCell(itemIcon(def), COLUMN_WIDTHS.get(0)),
-					new TableCell(cellText(displayName(def, name)), COLUMN_WIDTHS.get(1)),
-					new TableCell(cellText(idText), COLUMN_WIDTHS.get(2)),
-					new TableCell(remove, COLUMN_WIDTHS.get(3))));
+			remove.style.flexShrink.set(0f);
+			OZUIElement row = flexRow(32f);
+			row.style.borderBottomWidth.set(1f);
+			row.style.borderBottomColor.set(1f, 1f, 1f, 0.1f);
+			row.addChild(expandToggle(name, open));
+			row.addChild(itemIcon(def, 24f));
+			row.addChild(growText(displayName(def, name), 13f, null));
+			row.addChild(remove);
+			return row;
 		}
 
-		private TableRow addRow() {
+		private OZUIElement recipePanel(String itemName) {
+			OZUIElement panel = fullWidthColumn();
+			panel.setBackgroundColor(RECIPE_BG[0], RECIPE_BG[1], RECIPE_BG[2], RECIPE_BG[3]);
+			panel.style.marginLeft.set(8f, Unit.Pixel);
+			panel.style.marginTop.set(1f, Unit.Pixel);
+			panel.style.marginBottom.set(4f, Unit.Pixel);
+			panel.style.paddingLeft.set(6f, Unit.Pixel);
+			panel.style.paddingRight.set(6f, Unit.Pixel);
+			panel.style.paddingTop.set(2f, Unit.Pixel);
+			panel.style.paddingBottom.set(2f, Unit.Pixel);
+			panel.style.borderLeftWidth.set(3f);
+			panel.style.borderLeftColor.set(
+					RECIPE_ACCENT[0], RECIPE_ACCENT[1], RECIPE_ACCENT[2], RECIPE_ACCENT[3]);
+			panel.addChild(recipeHeaderRow());
+			List<RepairPricing.Need> mats = RepairPricing.rawRecipeIngredients(itemName, ui.service.settings());
+			if (mats.isEmpty()) {
+				panel.addChild(recipePlaceholder());
+			} else {
+				for (RepairPricing.Need need : mats) {
+					panel.addChild(recipeLine(itemName, need));
+				}
+			}
+			panel.addChild(addIngredientBar(itemName));
+			return panel;
+		}
+
+		private static OZUIElement recipeHeaderRow() {
+			OZUIElement row = recipeLineRow();
+			row.addChild(col(RECIPE_AMOUNT_WIDTH, headerLabel("Amount")));
+			row.addChild(col(RECIPE_ICON_SLOT, headerLabel("")));
+			row.addChild(col(RECIPE_NAME_WIDTH, headerLabel("Name")));
+			row.addChild(col(RECIPE_FULL_WIDTH, headerLabel("Full")));
+			row.addChild(col(RECIPE_ACTION_WIDTH, headerLabel("Action")));
+			return row;
+		}
+
+		private OZUIElement recipeLine(String target, RepairPricing.Need need) {
+			Items.ItemDefinition def = need.group() == null && need.typeId() > 0
+					? Definitions.getItemDefinition(need.typeId())
+					: null;
+			String amount = "x" + need.amount() + (need.consume() ? "" : " (tool)");
+			boolean editable = need.group() == null && need.typeId() > 0;
+			String itemName = need.label();
+			OZUIElement row = recipeLineRow();
+			if (editable) {
+				row.addChild(col(RECIPE_AMOUNT_WIDTH, amountButton(target, itemName, need.amount(), amount)));
+			} else {
+				row.addChild(col(RECIPE_AMOUNT_WIDTH, cellLabel(amount, 12f)));
+			}
+			row.addChild(col(RECIPE_ICON_SLOT, itemIcon(def, 18f)));
+			row.addChild(col(RECIPE_NAME_WIDTH, cellLabel(displayName(def, need.label()), 12f)));
+			if (editable) {
+				row.addChild(col(RECIPE_FULL_WIDTH, fullToggle(need.fullPriceOnly(),
+						() -> toggleFullPriceOnly(target, itemName, !need.fullPriceOnly()))));
+				row.addChild(col(RECIPE_ACTION_WIDTH, recipeButton("Remove", true,
+						() -> removeIngredient(target, itemName))));
+			} else {
+				row.addChild(col(RECIPE_FULL_WIDTH, null));
+				row.addChild(col(RECIPE_ACTION_WIDTH, null));
+			}
+			return row;
+		}
+
+		private static OZUIElement recipePlaceholder() {
+			OZUIElement row = recipeLineRow();
+			row.addChild(col(RECIPE_AMOUNT_WIDTH, null));
+			row.addChild(col(RECIPE_ICON_SLOT, null));
+			row.addChild(col(RECIPE_NAME_WIDTH, cellLabel("No usable crafting recipe", 12f)));
+			row.addChild(col(RECIPE_FULL_WIDTH, null));
+			row.addChild(col(RECIPE_ACTION_WIDTH, null));
+			return row;
+		}
+
+		private static OZUIElement recipeLineRow() {
+			OZUIElement row = flexRow(24f);
+			row.style.justifyContent.set(Justify.FlexStart);
+			return row;
+		}
+
+		private OZUIElement addIngredientBar(String target) {
+			OZUIElement row = recipeLineRow();
+			row.addChild(col(RECIPE_AMOUNT_WIDTH, null));
+			row.addChild(col(RECIPE_ICON_SLOT, null));
+			row.addChild(col(RECIPE_NAME_WIDTH, cellLabel("Add ingredient", 12f)));
+			row.addChild(col(RECIPE_FULL_WIDTH, null));
+			row.addChild(col(RECIPE_ACTION_WIDTH, recipeButton("Add", false, () -> pickIngredient(target))));
+			return row;
+		}
+
+		/** Fixed-width column so header and rows share the same grid. */
+		private static OZUIElement col(float width, UIElement child) {
+			OZUIElement cell = new OZUIElement();
+			cell.style.width.set(width, Unit.Pixel);
+			cell.style.minWidth.set(width, Unit.Pixel);
+			cell.style.maxWidth.set(width, Unit.Pixel);
+			cell.style.height.set(22f, Unit.Pixel);
+			cell.style.flexShrink.set(0f);
+			cell.style.flexGrow.set(0f);
+			cell.style.marginRight.set(RECIPE_COL_GAP, Unit.Pixel);
+			cell.style.display.set(DisplayStyle.Flex);
+			cell.style.flexDirection.set(FlexDirection.Row);
+			cell.style.alignItems.set(Align.Center);
+			cell.style.justifyContent.set(Justify.FlexStart);
+			if (child != null) {
+				child.style.flexShrink.set(0f);
+				cell.addChild(child);
+			}
+			return cell;
+		}
+
+		private static UILabel headerLabel(String text) {
+			UILabel label = new UILabel(text);
+			label.setFontSize(11f);
+			label.setFontColor(RECIPE_TEXT[0], RECIPE_TEXT[1], RECIPE_TEXT[2], RECIPE_TEXT[3]);
+			return label;
+		}
+
+		private static UILabel cellLabel(String text, float size) {
+			UILabel label = new UILabel(text);
+			label.setFontSize(size);
+			label.setFontColor(RECIPE_TEXT[0], RECIPE_TEXT[1], RECIPE_TEXT[2], RECIPE_TEXT[3]);
+			return label;
+		}
+
+		private OZUIElement fullToggle(boolean on, Runnable action) {
+			return recipeChip(on ? "x" : "-", on ? 0.25f : 0.12f, on ? 0.45f : 0.14f, on ? 0.28f : 0.16f,
+					RECIPE_FULL_WIDTH, action);
+		}
+
+		private OZUIElement recipeButton(String text, boolean danger, Runnable action) {
+			float r = danger ? 0.55f : 0.20f;
+			float g = danger ? 0.18f : 0.45f;
+			float b = danger ? 0.18f : 0.25f;
+			return recipeChip(text, r, g, b, RECIPE_ACTION_WIDTH, action);
+		}
+
+		private static OZUIElement recipeChip(String text, float r, float g, float b, float width, Runnable action) {
+			OZUIElement btn = new OZUIElement();
+			btn.setSize(width, 20f, false);
+			btn.setPivot(Pivot.UpperLeft);
+			btn.style.width.set(width, Unit.Pixel);
+			btn.style.height.set(20f, Unit.Pixel);
+			btn.style.flexShrink.set(0f);
+			btn.setBackgroundColor(r, g, b, 0.95f);
+			btn.setClickable(true);
+			btn.setClickAction(event -> action.run());
+			UILabel label = new UILabel(text);
+			label.setFontSize(11f);
+			label.setFontColor(1f, 1f, 1f, 1f);
+			label.setTextAlign(TextAnchor.MiddleCenter);
+			label.setPivot(Pivot.MiddleCenter);
+			label.setSize(width, 20f, false);
+			label.setPosition(50f, 50f, true);
+			btn.addChild(label);
+			return btn;
+		}
+
+		private OZUIElement amountButton(String target, String itemName, int current, String text) {
+			OZUIElement wrap = new OZUIElement();
+			wrap.style.width.set(RECIPE_AMOUNT_WIDTH, Unit.Pixel);
+			wrap.style.height.set(20f, Unit.Pixel);
+			wrap.style.flexShrink.set(0f);
+			wrap.setClickable(true);
+			wrap.setClickAction(event -> editAmount(target, itemName, current));
+			wrap.addChild(cellLabel(text, 12f));
+			return wrap;
+		}
+
+		private void editAmount(String target, String itemName, int current) {
+			if (!registered || !ui.service.isAllowed(player)) {
+				return;
+			}
+			player.showInputMessageBox("Amount", "Repair amount for this ingredient.", String.valueOf(current),
+					text -> onAmountEntered(target, itemName, text));
+		}
+
+		private void onAmountEntered(String target, String itemName, String text) {
+			if (!registered || text == null) {
+				return;
+			}
+			int amount;
+			try {
+				amount = Integer.parseInt(text.trim());
+			} catch (NumberFormatException e) {
+				ui.lastStatus = "Amount must be a whole number";
+				redrawContent();
+				return;
+			}
+			String err = ui.service.setIngredientAmount(target, itemName, amount);
+			ui.lastStatus = err;
+			redrawContent();
+		}
+
+		private void toggleFullPriceOnly(String target, String itemName, boolean fullPriceOnly) {
+			if (!registered || !ui.service.isAllowed(player)) {
+				return;
+			}
+			ui.lastStatus = ui.service.setIngredientFullPriceOnly(target, itemName, fullPriceOnly);
+			redrawContent();
+		}
+
+		private void removeIngredient(String target, String itemName) {
+			if (!registered || !ui.service.isAllowed(player)) {
+				return;
+			}
+			ui.lastStatus = ui.service.removeIngredient(target, itemName);
+			redrawContent();
+		}
+
+		private void pickIngredient(String target) {
+			if (!registered || !ui.service.isAllowed(player)) {
+				return;
+			}
+			player.showItemSelectionMenu(true, false, false, false, item -> onIngredientPicked(target, item));
+		}
+
+		private void onIngredientPicked(String target, ItemData item) {
+			if (!registered) {
+				return;
+			}
+			if (item != null) {
+				Items.ItemDefinition def = item.getItemDefinition();
+				if (def == null || def.name == null || def.name.isBlank()) {
+					ui.lastStatus = "Unknown item";
+				} else {
+					ui.lastStatus = ui.service.addIngredient(target, def.name);
+				}
+			}
+			reopenSettings();
+		}
+
+		private OZUIElement addBar() {
 			OZUIElement add = ButtonFactory.ok("Add", event -> pickItem());
 			add.setSize(78f, 24f, false);
-			return new TableRow(List.of(
-					new TableCell(null, COLUMN_WIDTHS.get(0)),
-					new TableCell(cellText("Add item"), COLUMN_WIDTHS.get(1)),
-					new TableCell(null, COLUMN_WIDTHS.get(2)),
-					new TableCell(add, COLUMN_WIDTHS.get(3))));
+			add.style.flexShrink.set(0f);
+			OZUIElement row = flexRow(32f);
+			row.addChild(growText("Add item", 13f, null));
+			row.addChild(add);
+			return row;
+		}
+
+		private OZUIElement expandToggle(String name, boolean open) {
+			OZUIElement btn = new OZUIElement();
+			btn.setSize(22f, 22f, false);
+			btn.style.flexShrink.set(0f);
+			btn.setClickable(true);
+			btn.setClickAction(event -> toggleExpand(name));
+			UILabel arrow = new UILabel(open ? "v" : ">");
+			arrow.setFontSize(14f);
+			arrow.setTextAlign(TextAnchor.MiddleCenter);
+			arrow.style.width.set(22f, Unit.Pixel);
+			arrow.style.height.set(22f, Unit.Pixel);
+			btn.addChild(arrow);
+			return btn;
+		}
+
+		private void toggleExpand(String name) {
+			if (!registered || !ui.service.isAllowed(player)) {
+				return;
+			}
+			if (!ui.expanded.add(name)) {
+				ui.expanded.remove(name);
+			}
+			redrawContent();
 		}
 
 		private static void hideHorizontalScroll(UIScrollView scroll) {
 			if (scroll != null) {
 				scroll.setHorizontalScrollerVisibility(UIScrollView.ScrollerVisibility.Hidden);
-			}
-		}
-
-		private static void hideTableHorizontalScroll(TableScrollView table) {
-			try {
-				var field = TableScrollView.class.getDeclaredField("scrollView");
-				field.setAccessible(true);
-				Object value = field.get(table);
-				if (value instanceof UIScrollView scroll) {
-					hideHorizontalScroll(scroll);
-				}
-			} catch (ReflectiveOperationException e) {
-				System.out.println("[RepairChest] Could not hide table horizontal scrollbar: " + e.getMessage());
 			}
 		}
 
@@ -167,8 +437,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 				if (def == null || def.durability <= 0) {
 					ui.lastStatus = "Item has no durability";
 				} else {
-					String err = ui.service.addRepairable(item.getName());
-					ui.lastStatus = err == null ? "Added " + displayName(def, item.getName()) : err;
+					ui.lastStatus = ui.service.addRepairable(item.getName());
 				}
 			}
 			reopenSettings();
@@ -178,8 +447,8 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			if (!registered || !ui.service.isAllowed(player)) {
 				return;
 			}
-			String err = ui.service.removeRepairable(name);
-			ui.lastStatus = err == null ? "Removed " + name : err;
+			ui.lastStatus = ui.service.removeRepairable(name);
+			ui.expanded.remove(name);
 			redrawContent();
 		}
 
@@ -220,10 +489,11 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			return localized;
 		}
 
-		private static UIElement itemIcon(Items.ItemDefinition def) {
+		private static UIElement itemIcon(Items.ItemDefinition def, float size) {
 			UIElement icon = new UIElement();
-			icon.style.width.set(24f, Unit.Pixel);
-			icon.style.height.set(24f, Unit.Pixel);
+			icon.style.width.set(size, Unit.Pixel);
+			icon.style.height.set(size, Unit.Pixel);
+			icon.style.flexShrink.set(0f);
 			if (def != null) {
 				TextureAsset texture = def.getIcon(0);
 				if (texture != null) {
@@ -234,10 +504,28 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			return icon;
 		}
 
-		private static UILabel cellText(String text) {
+		private static UILabel growText(String text, float size, float[] rgba) {
 			UILabel label = new UILabel(text);
-			label.setFontSize(13f);
+			label.setFontSize(size);
+			label.style.flexGrow.set(1f);
+			label.style.flexShrink.set(1f);
+			label.style.minWidth.set(0f, Unit.Pixel);
+			if (rgba != null) {
+				label.setFontColor(rgba[0], rgba[1], rgba[2], rgba[3]);
+			}
 			return label;
+		}
+
+		private static OZUIElement flexRow(float minHeight) {
+			OZUIElement row = new OZUIElement();
+			row.style.width.set(100f, Unit.Percent);
+			row.style.minHeight.set(minHeight, Unit.Pixel);
+			row.style.display.set(DisplayStyle.Flex);
+			row.style.flexDirection.set(FlexDirection.Row);
+			row.style.alignItems.set(Align.Center);
+			row.style.paddingLeft.set(2f, Unit.Pixel);
+			row.style.paddingRight.set(2f, Unit.Pixel);
+			return row;
 		}
 
 		private static OZUIElement fullWidthColumn() {

@@ -56,4 +56,36 @@ class RepairSettingsTest {
 		assertTrue(Files.isRegularFile(file));
 		assertEquals(updated.whitelist(), store.load().orElseThrow().whitelist());
 	}
+
+	@Test
+	void recipeEditsReplaceCountAndFullPriceOnlyAndAllowEmpty() {
+		var original = RepairSettings.defaults();
+		var edited = original.withIngredientCount("morningstar1", "ironplate", 20)
+				.withIngredientFullPriceOnly("morningstar1", "tungstenplate", true)
+				.addingIngredient("morningstar1", new RepairSettings.ManualIngredient("stick", 4))
+				.removingIngredient("morningstar1", "ironplate");
+		var star = edited.manualRecipe("morningstar1");
+		assertEquals(2, star.ingredients().size());
+		assertEquals("tungstenplate", star.ingredients().get(0).itemName());
+		assertTrue(star.ingredients().get(0).fullPriceOnly());
+		assertEquals("stick", star.ingredients().get(1).itemName());
+		assertEquals(4, star.ingredients().get(1).count());
+		assertSame(original, original.withIngredientCount("missing", "ironplate", 1));
+		var emptied = original.removingIngredient("morningstar1", "ironplate")
+				.removingIngredient("morningstar1", "tungstenplate");
+		assertTrue(emptied.manualRecipe("morningstar1").ingredients().isEmpty());
+	}
+
+	@Test
+	void withManualRecipeInsertsThenReplacesByTarget() {
+		var original = RepairSettings.defaults();
+		var inserted = original.withManualRecipe(new RepairSettings.ManualRecipe("bow1", List.of(
+				new RepairSettings.ManualIngredient("stick", 4))));
+		assertEquals(original.manualRecipes().size() + 1, inserted.manualRecipes().size());
+		assertEquals(4, inserted.manualRecipe("bow1").ingredients().get(0).count());
+		var replaced = inserted.withManualRecipe(new RepairSettings.ManualRecipe("bow1", List.of(
+				new RepairSettings.ManualIngredient("stick", 9))));
+		assertEquals(inserted.manualRecipes().size(), replaced.manualRecipes().size());
+		assertEquals(9, replaced.manualRecipe("bow1").ingredients().get(0).count());
+	}
 }

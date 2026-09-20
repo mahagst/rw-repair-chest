@@ -4,6 +4,8 @@ import static de.mahagst.risingworld.repairchest.RecipeFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -14,7 +16,7 @@ class RepairPricingTest {
 	private static final RepairSettings SETTINGS = RepairSettings.defaults();
 
 	@ParameterizedTest
-	@CsvSource({"999, 1", "801, 4", "800, 4", "500, 8", "151, 14", "150, 16", "149, 16", "0, 16", "-1, 16"})
+	@CsvSource({ "999, 1", "801, 4", "800, 4", "500, 8", "151, 14", "150, 16", "149, 16", "0, 16", "-1, 16" })
 	void roundsMaterialsAndChargesFullPriceAtFifteenPercent(int durability, int expected) {
 		var recipe = recipe(ingredient(470, "ironplate", 16));
 		var needs = RepairPricing.quoteRecipe(recipe, durability, 1000, "bow1", SETTINGS).orElseThrow();
@@ -105,7 +107,7 @@ class RepairPricingTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"999, 1", "500, 8", "150, 16", "0, 16"})
+	@CsvSource({ "999, 1", "500, 8", "150, 16", "0, 16" })
 	void resolvesTargetVariantAndAddsFiveGoldToEveryRepair(int durability, int materialCost) {
 		var targetDef = definition(134, "miningdrill");
 		targetDef.durability = 1000;
@@ -154,8 +156,9 @@ class RepairPricingTest {
 		when(target.getDurability()).thenReturn(500);
 		assertTrue(RepairPricing.recipeFor(target, SETTINGS, (name, variant) -> null, name -> definition(451, "goldingot"))
 				.isEmpty());
-		assertTrue(RepairPricing.recipeFor(target, SETTINGS, (name, variant) -> recipe(), name -> definition(451, "goldingot"))
-				.isEmpty());
+		assertTrue(
+				RepairPricing.recipeFor(target, SETTINGS, (name, variant) -> recipe(), name -> definition(451, "goldingot"))
+						.isEmpty());
 	}
 
 	@Test
@@ -178,18 +181,54 @@ class RepairPricingTest {
 	}
 
 	@Test
-	void apiRecipeWinsOverManualRecipe() {
+	void manualRecipeWinsOverApiRecipe() {
 		var targetDef = definition(250, "morningstar1");
 		targetDef.durability = 1000;
 		var target = item(250, 0, 1);
 		when(target.getDefinition()).thenReturn(targetDef);
 		when(target.getDurability()).thenReturn(500);
 		var api = recipe(ingredient(470, "ironplate", 4));
-		var needs = RepairPricing.recipeFor(target, SETTINGS, (name, variant) -> api, name -> definition(451, "goldingot"))
-				.orElseThrow();
-		assertEquals(2, needs.size());
-		assertEquals(2, needs.get(0).amount());
+		var needs = RepairPricing.recipeFor(target, SETTINGS, (name, variant) -> api, name -> switch (name) {
+			case "goldingot" -> definition(451, "goldingot");
+			case "ironplate" -> definition(470, "ironplate");
+			case "tungstenplate" -> definition(480, "tungstenplate");
+			default -> null;
+		}).orElseThrow();
+		assertEquals(3, needs.size());
+		assertEquals(6, needs.get(0).amount());
 		assertEquals("ironplate", needs.get(0).label());
+		assertEquals("tungstenplate", needs.get(1).label());
+	}
+
+	@Test
+	void manualFullPriceOnlyIsSkippedOutsideFullPriceBand() {
+		var settings = SETTINGS.withManualRecipe(new RepairSettings.ManualRecipe("bow1", List.of(
+				new RepairSettings.ManualIngredient("ironplate", 16, true, false),
+				new RepairSettings.ManualIngredient("circuitboard", 1, true, true))));
+		var targetDef = definition(195, "bow1");
+		targetDef.durability = 1000;
+		var target = item(195, 0, 1);
+		when(target.getDefinition()).thenReturn(targetDef);
+		when(target.getDurability()).thenReturn(500);
+		var light = RepairPricing.recipeFor(target, settings, (name, variant) -> null, name -> switch (name) {
+			case "goldingot" -> definition(451, "goldingot");
+			case "ironplate" -> definition(470, "ironplate");
+			case "circuitboard" -> definition(145, "circuitboard");
+			default -> null;
+		}).orElseThrow();
+		assertEquals(2, light.size());
+		assertEquals("ironplate", light.get(0).label());
+		assertEquals(8, light.get(0).amount());
+		assertEquals("goldingot", light.get(1).label());
+		when(target.getDurability()).thenReturn(150);
+		var heavy = RepairPricing.recipeFor(target, settings, (name, variant) -> null, name -> switch (name) {
+			case "goldingot" -> definition(451, "goldingot");
+			case "ironplate" -> definition(470, "ironplate");
+			case "circuitboard" -> definition(145, "circuitboard");
+			default -> null;
+		}).orElseThrow();
+		assertEquals(3, heavy.size());
+		assertEquals("circuitboard", heavy.get(1).label());
 	}
 
 	@Test
@@ -214,7 +253,7 @@ class RepairPricingTest {
 	@Test
 	void allocatesAcrossStacksAndLeavesExcess() {
 		var need = new RepairPricing.Need((short) 470, 8, "ironplate", true, null);
-		var items = new net.risingworld.api.objects.Item[]{item(470, 0, 3), item(470, 1, 20), null, item(470, 0, 10)};
+		var items = new net.risingworld.api.objects.Item[] { item(470, 0, 3), item(470, 1, 20), null, item(470, 0, 10) };
 		var plan = RepairPricing.plan(items, null, java.util.List.of(need));
 		assertTrue(plan.missing().isEmpty());
 		assertEquals(java.util.List.of(
@@ -230,9 +269,9 @@ class RepairPricingTest {
 		when(knife.getDefinition()).thenReturn(knifeDef);
 		var catalyst = new RepairPricing.Need((short) 0, 1, "any knife", false, Items.Group.Knife);
 		assertEquals(java.util.List.of(catalyst),
-				RepairPricing.plan(new net.risingworld.api.objects.Item[]{knife}, knife, java.util.List.of(catalyst))
+				RepairPricing.plan(new net.risingworld.api.objects.Item[] { knife }, knife, java.util.List.of(catalyst))
 						.missing());
-		var plan = RepairPricing.plan(new net.risingworld.api.objects.Item[]{knife}, null, java.util.List.of(catalyst));
+		var plan = RepairPricing.plan(new net.risingworld.api.objects.Item[] { knife }, null, java.util.List.of(catalyst));
 		assertTrue(plan.missing().isEmpty());
 		assertTrue(plan.removals().isEmpty());
 	}
@@ -247,7 +286,7 @@ class RepairPricingTest {
 		var plate = item(470, 0, 8);
 		var needPlate = new RepairPricing.Need((short) 470, 8, "ironplate", true, null);
 		var needHoe = new RepairPricing.Need((short) 0, 1, "any hoe", true, Items.Group.Hoe);
-		var plan = RepairPricing.plan(new net.risingworld.api.objects.Item[]{sickle, plate}, null,
+		var plan = RepairPricing.plan(new net.risingworld.api.objects.Item[] { sickle, plate }, null,
 				java.util.List.of(needPlate, needHoe));
 		assertEquals(java.util.List.of(needHoe.withAmount(1)), plan.missing());
 		assertTrue(plan.removals().isEmpty());
@@ -258,9 +297,65 @@ class RepairPricingTest {
 		var target = item(134, 0, 1);
 		var other = item(134, 0, 1);
 		var need = new RepairPricing.Need((short) 134, 1, "miningdrill", true, null);
-		var plan = RepairPricing.plan(new net.risingworld.api.objects.Item[]{target, other}, target,
+		var plan = RepairPricing.plan(new net.risingworld.api.objects.Item[] { target, other }, target,
 				java.util.List.of(need));
 		assertTrue(plan.missing().isEmpty());
 		assertEquals(java.util.List.of(new RepairPricing.Removal(1, 1, (short) 134)), plan.removals());
+	}
+
+	@Test
+	void rawRecipeIngredientsUsesApiCountsWithoutScalingOrGold() {
+		var recipe = recipe(ingredient(470, "ironplate", 16), ingredient(145, "circuitboard", 1));
+		var lines = RepairPricing.rawRecipeIngredients("bow1", SETTINGS, (name, variant) -> recipe, name -> null);
+		assertEquals(2, lines.size());
+		assertEquals(16, lines.get(0).amount());
+		assertEquals("ironplate", lines.get(0).label());
+		assertEquals(1, lines.get(1).amount());
+		assertEquals("circuitboard", lines.get(1).label());
+		assertFalse(lines.get(1).fullPriceOnly());
+	}
+
+	@Test
+	void rawRecipeIngredientsMarksGlobalFullPriceOnlyForListedTargets() {
+		var recipe = recipe(ingredient(470, "ironplate", 16), ingredient(145, "circuitboard", 1));
+		var lines = RepairPricing.rawRecipeIngredients("miningdrill", SETTINGS, (name, variant) -> recipe, name -> null);
+		assertTrue(lines.get(1).fullPriceOnly());
+		assertFalse(lines.get(0).fullPriceOnly());
+	}
+
+	@Test
+	void rawRecipeIngredientsPrefersManualWhenApiExists() {
+		var api = recipe(ingredient(470, "ironplate", 4));
+		var lines = RepairPricing.rawRecipeIngredients("morningstar1", SETTINGS, (name, variant) -> api, name -> switch (name) {
+			case "ironplate" -> definition(470, "ironplate");
+			case "tungstenplate" -> definition(471, "tungstenplate");
+			default -> null;
+		});
+		assertEquals(2, lines.size());
+		assertEquals(12, lines.get(0).amount());
+		assertEquals("ironplate", lines.get(0).label());
+	}
+
+	@Test
+	void rawRecipeIngredientsFallsBackToManualRecipe() {
+		var lines = RepairPricing.rawRecipeIngredients("morningstar1", SETTINGS, (name, variant) -> null,
+				name -> switch (name) {
+					case "ironplate" -> definition(470, "ironplate");
+					case "tungstenplate" -> definition(471, "tungstenplate");
+					default -> null;
+				});
+		assertEquals(2, lines.size());
+		assertEquals(12, lines.get(0).amount());
+		assertEquals("ironplate", lines.get(0).label());
+		assertEquals(6, lines.get(1).amount());
+		assertEquals("tungstenplate", lines.get(1).label());
+	}
+
+	@Test
+	void rawRecipeIngredientsEmptyWhenNoRecipe() {
+		assertTrue(RepairPricing.rawRecipeIngredients("unknown", SETTINGS, (name, variant) -> null, name -> null)
+				.isEmpty());
+		assertTrue(RepairPricing.rawRecipeIngredients("", SETTINGS, (name, variant) -> recipe(), name -> null)
+				.isEmpty());
 	}
 }

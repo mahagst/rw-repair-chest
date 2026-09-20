@@ -15,12 +15,17 @@ import net.risingworld.api.definitions.Items;
 import net.risingworld.api.objects.Item;
 
 /**
- * Crafting recipe (API or settings fallback) -> material quote, gold fee, chest allocation.
+ * Crafting recipe (manual override or API) -> material quote, gold fee, chest allocation.
  */
 public final class RepairPricing {
-	public record Need(short typeId, int amount, String label, boolean consume, Items.Group group) {
+	public record Need(short typeId, int amount, String label, boolean consume, Items.Group group,
+			boolean fullPriceOnly) {
+		public Need(short typeId, int amount, String label, boolean consume, Items.Group group) {
+			this(typeId, amount, label, consume, group, false);
+		}
+
 		Need withAmount(int newAmount) {
-			return new Need(typeId, newAmount, label, consume, group);
+			return new Need(typeId, newAmount, label, consume, group, fullPriceOnly);
 		}
 
 		boolean matches(Item item) {
@@ -48,6 +53,73 @@ public final class RepairPricing {
 	private RepairPricing() {
 	}
 
+	/**
+	 * Unscaled ingredients for admin UI. Manual override wins; else API recipe.
+	 * Not damage-scaled and without gold fee -- empty list means no usable recipe.
+	 */
+	public static List<Need> rawRecipeIngredients(String itemName, RepairSettings settings) {
+		return rawRecipeIngredients(itemName, settings, Definitions::getRecipe, Definitions::getItemDefinition);
+	}
+
+	static List<Need> rawRecipeIngredients(String itemName, RepairSettings settings,
+			BiFunction<String, Integer, Crafting.Recipe> recipes,
+			Function<String, Items.ItemDefinition> itemDefinitions) {
+		if (itemName == null || itemName.isBlank()) {
+			return List.of();
+		}
+		RepairSettings.ManualRecipe manual = findManual(itemName, settings);
+		if (manual != null) {
+			return rawFromManual(manual, itemDefinitions);
+		}
+		Crafting.Recipe api = recipes.apply(itemName, 0);
+		if (api != null && api.ingredients != null && api.ingredients.length > 0) {
+			var needs = new ArrayList<Need>();
+			for (Crafting.Recipe.Ingredient ingredient : api.ingredients) {
+				if (ingredient == null || ingredient.count <= 0) {
+					continue;
+				}
+				Items.ItemDefinition def = ingredient.itemDef;
+				Items.Group group = ingredient.group;
+				String label;
+				short typeId;
+				if (def != null) {
+					if (def.name == null || def.id <= 0) {
+						continue;
+					}
+					label = def.name;
+					typeId = def.id;
+					group = null;
+				} else if (group != null && group != Items.Group.None) {
+					label = "any " + group.name().toLowerCase(Locale.ROOT);
+					typeId = 0;
+				} else {
+					continue;
+				}
+				boolean fullPriceOnly = group == null && isFullPriceOnly(label, itemName, settings);
+				needs.add(new Need(typeId, ingredient.count, label, ingredient.consume, group, fullPriceOnly));
+			}
+			return List.copyOf(needs);
+		}
+		return List.of();
+	}
+
+	private static List<Need> rawFromManual(RepairSettings.ManualRecipe manual,
+			Function<String, Items.ItemDefinition> itemDefinitions) {
+		var needs = new ArrayList<Need>();
+		for (var ingredient : manual.ingredients()) {
+			if (ingredient == null || ingredient.count() <= 0 || ingredient.itemName() == null) {
+				continue;
+			}
+			Items.ItemDefinition def = itemDefinitions.apply(ingredient.itemName());
+			if (def == null || def.name == null || def.id <= 0) {
+				return List.of();
+			}
+			needs.add(new Need(def.id, ingredient.count(), def.name, ingredient.consume(), null,
+					ingredient.fullPriceOnly()));
+		}
+		return List.copyOf(needs);
+	}
+
 	/** Empty Optional = no usable recipe (caller shows NO_RECIPE). */
 	static Optional<List<Need>> recipeFor(Item target, RepairSettings settings) {
 		return recipeFor(target, settings, Definitions::getRecipe, Definitions::getItemDefinition);
@@ -60,23 +132,23 @@ public final class RepairPricing {
 		if (def == null || def.name == null || def.durability <= 0) {
 			return Optional.empty();
 		}
-		Crafting.Recipe api = recipes.apply(def.name, target.getVariant());
-		if (api == null) {
-			api = recipes.apply(def.name, 0);
-		}
 		LinkedHashMap<IngredientKey, Long> counts;
 		int craftAmount;
-		if (api != null && api.ingredients != null && api.ingredients.length > 0 && api.amount > 0) {
-			counts = collectFromApi(api, def.name, target.getDurability(), def.durability, settings);
-			craftAmount = api.amount;
-		} else {
-			RepairSettings.ManualRecipe manual = findManual(def.name, settings);
-			if (manual == null) {
-				return Optional.empty();
-			}
+		RepairSettings.ManualRecipe manual = findManual(def.name, settings);
+		if (manual != null) {
 			counts = collectFromManual(manual, def.name, target.getDurability(), def.durability, settings,
 					itemDefinitions);
 			craftAmount = manual.craftAmount();
+		} else {
+			Crafting.Recipe api = recipes.apply(def.name, target.getVariant());
+			if (api == null) {
+				api = recipes.apply(def.name, 0);
+			}
+			if (api == null || api.ingredients == null || api.ingredients.length == 0 || api.amount <= 0) {
+				return Optional.empty();
+			}
+			counts = collectFromApi(api, def.name, target.getDurability(), def.durability, settings);
+			craftAmount = api.amount;
 		}
 		if (counts == null) {
 			return Optional.empty();
@@ -249,7 +321,7 @@ public final class RepairPricing {
 				return null;
 			}
 			sawValid = true;
-			if (!fullPriceBand && isFullPriceOnly(def.name, targetName, settings)) {
+			if (!fullPriceBand && ingredient.fullPriceOnly()) {
 				continue;
 			}
 			counts.merge(new IngredientKey(def.id, def.name, ingredient.consume(), null),

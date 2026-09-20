@@ -93,7 +93,7 @@ public final class RepairService {
 		if (next == settings) {
 			return "Already listed: " + name.trim();
 		}
-		return persistWhitelist(next);
+		return persistSettings(next);
 	}
 
 	/** null = saved; otherwise an error for the caller to show. */
@@ -105,10 +105,108 @@ public final class RepairService {
 		if (next == settings) {
 			return "Not listed: " + name.trim();
 		}
-		return persistWhitelist(next);
+		return persistSettings(next);
 	}
 
-	private String persistWhitelist(RepairSettings next) {
+	/**
+	 * Copy the effective named ingredients into {@code manualRecipes} so later edits override
+	 * the game recipe for repair only. No-op if a manual entry already exists.
+	 */
+	public String ensureManualRecipe(String target) {
+		if (target == null || target.isBlank()) {
+			return "Missing item name.";
+		}
+		String name = target.trim();
+		if (settings.manualRecipe(name) != null) {
+			return null;
+		}
+		var snapshot = namedSnapshot(RepairPricing.rawRecipeIngredients(name, settings));
+		return persistSettings(settings.withManualRecipe(new RepairSettings.ManualRecipe(name, snapshot)));
+	}
+
+	public String setIngredientAmount(String target, String itemName, int amount) {
+		if (amount < 1) {
+			return "Amount must be at least 1.";
+		}
+		String err = ensureManualRecipe(target);
+		if (err != null) {
+			return err;
+		}
+		if (itemName == null || itemName.isBlank()) {
+			return "Missing item name.";
+		}
+		RepairSettings next = settings.withIngredientCount(target.trim(), itemName.trim(), amount);
+		if (next == settings) {
+			return "Ingredient not in recipe: " + itemName.trim();
+		}
+		return persistSettings(next);
+	}
+
+	public String setIngredientFullPriceOnly(String target, String itemName, boolean fullPriceOnly) {
+		String err = ensureManualRecipe(target);
+		if (err != null) {
+			return err;
+		}
+		if (itemName == null || itemName.isBlank()) {
+			return "Missing item name.";
+		}
+		RepairSettings next = settings.withIngredientFullPriceOnly(target.trim(), itemName.trim(), fullPriceOnly);
+		if (next == settings) {
+			return "Ingredient not in recipe: " + itemName.trim();
+		}
+		return persistSettings(next);
+	}
+
+	public String addIngredient(String target, String itemName) {
+		String err = ensureManualRecipe(target);
+		if (err != null) {
+			return err;
+		}
+		if (itemName == null || itemName.isBlank()) {
+			return "Missing item name.";
+		}
+		String name = itemName.trim();
+		RepairSettings next = settings.addingIngredient(target.trim(),
+				new RepairSettings.ManualIngredient(name, 1, true, false));
+		if (next == settings) {
+			return "Already in recipe: " + name;
+		}
+		return persistSettings(next);
+	}
+
+	public String removeIngredient(String target, String itemName) {
+		String err = ensureManualRecipe(target);
+		if (err != null) {
+			return err;
+		}
+		if (itemName == null || itemName.isBlank()) {
+			return "Missing item name.";
+		}
+		RepairSettings next = settings.removingIngredient(target.trim(), itemName.trim());
+		if (next == settings) {
+			return "Ingredient not in recipe: " + itemName.trim();
+		}
+		return persistSettings(next);
+	}
+
+	/** Named API/manual lines only; group-only ingredients cannot be stored as manual rows. */
+	static List<RepairSettings.ManualIngredient> namedSnapshot(List<RepairPricing.Need> lines) {
+		var ings = new ArrayList<RepairSettings.ManualIngredient>();
+		if (lines == null) {
+			return ings;
+		}
+		for (RepairPricing.Need need : lines) {
+			if (need == null || need.group() != null || need.label() == null || need.label().isBlank()
+					|| need.amount() <= 0) {
+				continue;
+			}
+			ings.add(new RepairSettings.ManualIngredient(need.label(), need.amount(), need.consume(),
+					need.fullPriceOnly()));
+		}
+		return ings;
+	}
+
+	private String persistSettings(RepairSettings next) {
 		try {
 			store.save(next);
 		} catch (IOException e) {

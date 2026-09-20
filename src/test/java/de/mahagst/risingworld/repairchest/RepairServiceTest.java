@@ -8,6 +8,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import net.risingworld.api.definitions.Items;
 import net.risingworld.api.objects.Item;
 import net.risingworld.api.objects.Storage;
 
@@ -20,7 +21,7 @@ class RepairServiceTest {
 		Storage storage = mock(Storage.class);
 		when(storage.getItem(1)).thenReturn(plates);
 		when(storage.getItem(2)).thenReturn(gold);
-		var materials = RepairPricing.plan(new Item[]{target, plates, gold}, target,
+		var materials = RepairPricing.plan(new Item[] { target, plates, gold }, target,
 				List.of(new RepairPricing.Need((short) 470, 8, "ironplate", true, null),
 						new RepairPricing.Need((short) 451, 5, "goldingot", true, null)));
 		RepairService.repairAndConsume(target, 25000, storage, materials);
@@ -49,7 +50,8 @@ class RepairServiceTest {
 		Storage storage = mock(Storage.class);
 		var missing = new RepairPricing.Need((short) 451, 5, "goldingot", true, null);
 		var materials = new RepairPricing.Plan(List.of(missing), List.of());
-		assertThrows(IllegalArgumentException.class, () -> RepairService.repairAndConsume(target, 1000, storage, materials));
+		assertThrows(IllegalArgumentException.class,
+				() -> RepairService.repairAndConsume(target, 1000, storage, materials));
 		verifyNoInteractions(target, storage);
 	}
 
@@ -85,5 +87,19 @@ class RepairServiceTest {
 		verify(target).setDurability(1000);
 		verify(storage).getItem(1);
 		verify(storage, never()).removeItem(anyInt(), anyInt());
+	}
+
+	@Test
+	void namedSnapshotKeepsConsumeAndFullPriceOnlyAndSkipsGroups() {
+		var named = new RepairPricing.Need((short) 470, 16, "ironplate", true, null, false);
+		var board = new RepairPricing.Need((short) 145, 1, "circuitboard", true, null, true);
+		var group = new RepairPricing.Need((short) 0, 1, "any knife", false, Items.Group.Knife, false);
+		var snapshot = RepairService.namedSnapshot(List.of(named, board, group));
+		assertEquals(2, snapshot.size());
+		assertEquals("ironplate", snapshot.get(0).itemName());
+		assertFalse(snapshot.get(0).fullPriceOnly());
+		assertEquals("circuitboard", snapshot.get(1).itemName());
+		assertTrue(snapshot.get(1).fullPriceOnly());
+		assertTrue(snapshot.get(1).consume());
 	}
 }

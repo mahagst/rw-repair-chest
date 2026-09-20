@@ -50,6 +50,16 @@ class RepairSettingsStoreTest {
 				""").orElseThrow();
 		assertEquals(1, parsed.manualRecipes().size());
 		assertTrue(parsed.manualRecipes().get(0).ingredients().get(0).consume());
+		assertFalse(parsed.manualRecipes().get(0).ingredients().get(0).fullPriceOnly());
+	}
+
+	@Test
+	void fullPriceOnlyRoundtripsAndMissingDefaultsToFalse() {
+		var original = RepairSettings.defaults().withManualRecipe(new RepairSettings.ManualRecipe("bow1", List.of(
+				new RepairSettings.ManualIngredient("ironplate", 8, true, true))));
+		var parsed = RepairSettingsStore.parse(toJson(original)).orElseThrow();
+		assertTrue(parsed.manualRecipe("bow1").ingredients().get(0).fullPriceOnly());
+		assertEquals(8, parsed.manualRecipe("bow1").ingredients().get(0).count());
 	}
 
 	@Test
