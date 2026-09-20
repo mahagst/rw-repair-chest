@@ -7,7 +7,6 @@ import java.util.Set;
 import de.mahagst.risingworld.repairchest.RepairPricing;
 import de.mahagst.risingworld.repairchest.RepairService;
 import de.omegazirkel.risingworld.tools.ui.BasePlayerPluginSettingsPanel;
-import de.omegazirkel.risingworld.tools.ui.ButtonFactory;
 import de.omegazirkel.risingworld.tools.ui.OZUIElement;
 import de.omegazirkel.risingworld.tools.ui.PlayerPluginSettings;
 import de.omegazirkel.risingworld.tools.ui.PlayerPluginSettingsOverlay;
@@ -34,8 +33,8 @@ import net.risingworld.api.utils.ItemData;
  * plugin stays usable without OZ on the server.
  * <p>
  * Each whitelist item is an accordion block: a header row plus, when expanded,
- * a separate inset recipe panel. Amount, add/remove and full-price-only save
- * immediately to settings.json (amount via input popup).
+ * a separate inset recipe panel. Gold fee, amount, add/remove and full-price-only
+ * save immediately to settings.json (amounts via input popup).
  */
 public final class OzWhitelistUi extends PlayerPluginSettings {
 	private static final String OZ_OVERLAY_ATTRIBUTE = "tools.ui.overlay";
@@ -45,6 +44,10 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 	private static final float RECIPE_FULL_WIDTH = 32f;
 	private static final float RECIPE_ACTION_WIDTH = 64f;
 	private static final float RECIPE_COL_GAP = 4f;
+	/** Fixed name column so list Remove/Add chips share one vertical edge. */
+	private static final float LIST_NAME_WIDTH = 160f;
+	private static final float LIST_TOGGLE_WIDTH = 22f;
+	private static final float LIST_ACTION_WIDTH = 72f;
 
 	/** Inset recipe-panel fill against the dark settings background. */
 	private static final float[] RECIPE_BG = { 0.16f, 0.18f, 0.22f, 0.95f };
@@ -107,10 +110,12 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 				flexWrapper.addChild(body);
 				return;
 			}
-			body.addChild(line("Repairable items", 18f));
+			body.addChild(sectionTitle("Repair fee", 0f));
 			if (ui.lastStatus != null && !ui.lastStatus.isBlank()) {
 				body.addChild(line(ui.lastStatus, 14f));
 			}
+			body.addChild(goldFeeRow());
+			body.addChild(sectionTitle("Repairable items", 14f));
 			body.addChild(buildAccordionList());
 			flexWrapper.addChild(body);
 		}
@@ -122,6 +127,49 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			}
 			list.addChild(addBar());
 			return list;
+		}
+
+		private OZUIElement goldFeeRow() {
+			var settings = ui.service.settings();
+			Items.ItemDefinition gold = Definitions.getItemDefinition(settings.goldItemName());
+			OZUIElement row = flexRow(32f);
+			row.style.justifyContent.set(Justify.FlexStart);
+			row.style.borderBottomWidth.set(1f);
+			row.style.borderBottomColor.set(1f, 1f, 1f, 0.1f);
+			row.addChild(itemIcon(gold, 24f));
+			UILabel name = new UILabel(displayName(gold, settings.goldItemName()));
+			name.setFontSize(13f);
+			name.style.flexShrink.set(0f);
+			name.style.marginLeft.set(6f, Unit.Pixel);
+			name.style.marginRight.set(10f, Unit.Pixel);
+			row.addChild(name);
+			row.addChild(valueChip("x" + settings.goldFee(), 72f, 24f,
+					() -> editGoldFee(settings.goldFee())));
+			return row;
+		}
+
+		private void editGoldFee(int current) {
+			if (!registered || !ui.service.isAllowed(player)) {
+				return;
+			}
+			player.showInputMessageBox("Gold fee", "Gold bars charged for every repair (0 = none).",
+					String.valueOf(current), this::onGoldFeeEntered);
+		}
+
+		private void onGoldFeeEntered(String text) {
+			if (!registered || text == null) {
+				return;
+			}
+			int fee;
+			try {
+				fee = Integer.parseInt(text.trim());
+			} catch (NumberFormatException e) {
+				ui.lastStatus = "Gold fee must be a whole number";
+				redrawContent();
+				return;
+			}
+			ui.lastStatus = ui.service.setGoldFee(fee);
+			redrawContent();
 		}
 
 		private OZUIElement itemBlock(String name) {
@@ -136,16 +184,14 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 
 		private OZUIElement itemHeader(String name, boolean open) {
 			Items.ItemDefinition def = Definitions.getItemDefinition(name);
-			OZUIElement remove = ButtonFactory.danger("Remove", event -> removeItem(name));
-			remove.setSize(78f, 24f, false);
-			remove.style.flexShrink.set(0f);
 			OZUIElement row = flexRow(32f);
+			row.style.justifyContent.set(Justify.FlexStart);
 			row.style.borderBottomWidth.set(1f);
 			row.style.borderBottomColor.set(1f, 1f, 1f, 0.1f);
 			row.addChild(expandToggle(name, open));
 			row.addChild(itemIcon(def, 24f));
-			row.addChild(growText(displayName(def, name), 13f));
-			row.addChild(remove);
+			row.addChild(listNameCol(displayName(def, name)));
+			row.addChild(listActionChip("Remove", true, () -> removeItem(name)));
 			return row;
 		}
 
@@ -268,46 +314,45 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 
 		private OZUIElement fullToggle(boolean on, Runnable action) {
 			return recipeChip(on ? "x" : "-", on ? 0.25f : 0.12f, on ? 0.45f : 0.14f, on ? 0.28f : 0.16f,
-					RECIPE_FULL_WIDTH, action);
+					RECIPE_FULL_WIDTH, 20f, action);
 		}
 
 		private OZUIElement recipeButton(String text, boolean danger, Runnable action) {
 			float r = danger ? 0.55f : 0.20f;
 			float g = danger ? 0.18f : 0.45f;
 			float b = danger ? 0.18f : 0.25f;
-			return recipeChip(text, r, g, b, RECIPE_ACTION_WIDTH, action);
+			return recipeChip(text, r, g, b, RECIPE_ACTION_WIDTH, 20f, action);
 		}
 
-		private static OZUIElement recipeChip(String text, float r, float g, float b, float width, Runnable action) {
+		private static OZUIElement recipeChip(String text, float r, float g, float b, float width, float height,
+				Runnable action) {
 			OZUIElement btn = new OZUIElement();
-			btn.setSize(width, 20f, false);
+			btn.setSize(width, height, false);
 			btn.setPivot(Pivot.UpperLeft);
 			btn.style.width.set(width, Unit.Pixel);
-			btn.style.height.set(20f, Unit.Pixel);
+			btn.style.height.set(height, Unit.Pixel);
 			btn.style.flexShrink.set(0f);
 			btn.setBackgroundColor(r, g, b, 0.95f);
 			btn.setClickable(true);
 			btn.setClickAction(event -> action.run());
 			UILabel label = new UILabel(text);
-			label.setFontSize(11f);
+			label.setFontSize(height >= 24f ? 12f : 11f);
 			label.setFontColor(1f, 1f, 1f, 1f);
 			label.setTextAlign(TextAnchor.MiddleCenter);
 			label.setPivot(Pivot.MiddleCenter);
-			label.setSize(width, 20f, false);
+			label.setSize(width, height, false);
 			label.setPosition(50f, 50f, true);
 			btn.addChild(label);
 			return btn;
 		}
 
 		private OZUIElement amountButton(String target, String itemName, int current, String text) {
-			OZUIElement wrap = new OZUIElement();
-			wrap.style.width.set(RECIPE_AMOUNT_WIDTH, Unit.Pixel);
-			wrap.style.height.set(20f, Unit.Pixel);
-			wrap.style.flexShrink.set(0f);
-			wrap.setClickable(true);
-			wrap.setClickAction(event -> editAmount(target, itemName, current));
-			wrap.addChild(cellLabel(text, 12f));
-			return wrap;
+			return valueChip(text, RECIPE_AMOUNT_WIDTH, 20f, () -> editAmount(target, itemName, current));
+		}
+
+		/** Clickable amount / fee chip with a solid background so it reads as editable. */
+		private static OZUIElement valueChip(String text, float width, float height, Runnable action) {
+			return recipeChip(text, RECIPE_ACCENT[0], RECIPE_ACCENT[1], RECIPE_ACCENT[2], width, height, action);
 		}
 
 		private void editAmount(String target, String itemName, int current) {
@@ -374,13 +419,50 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private OZUIElement addBar() {
-			OZUIElement add = ButtonFactory.ok("Add", event -> pickItem());
-			add.setSize(78f, 24f, false);
-			add.style.flexShrink.set(0f);
 			OZUIElement row = flexRow(32f);
-			row.addChild(growText("Add item", 13f));
-			row.addChild(add);
+			row.style.justifyContent.set(Justify.FlexStart);
+			row.addChild(listLeadingSpacer());
+			row.addChild(listNameCol("Add item"));
+			row.addChild(listActionChip("Add", false, this::pickItem));
 			return row;
+		}
+
+		/** Same leading width as toggle + icon so Add lines up with Remove. */
+		private static OZUIElement listLeadingSpacer() {
+			OZUIElement spacer = new OZUIElement();
+			float width = LIST_TOGGLE_WIDTH + 24f;
+			spacer.style.width.set(width, Unit.Pixel);
+			spacer.style.minWidth.set(width, Unit.Pixel);
+			spacer.style.height.set(22f, Unit.Pixel);
+			spacer.style.flexShrink.set(0f);
+			return spacer;
+		}
+
+		private static OZUIElement listNameCol(String text) {
+			OZUIElement cell = new OZUIElement();
+			cell.style.width.set(LIST_NAME_WIDTH, Unit.Pixel);
+			cell.style.minWidth.set(LIST_NAME_WIDTH, Unit.Pixel);
+			cell.style.maxWidth.set(LIST_NAME_WIDTH, Unit.Pixel);
+			cell.style.height.set(24f, Unit.Pixel);
+			cell.style.flexShrink.set(0f);
+			cell.style.marginLeft.set(6f, Unit.Pixel);
+			cell.style.marginRight.set(8f, Unit.Pixel);
+			cell.style.display.set(DisplayStyle.Flex);
+			cell.style.flexDirection.set(FlexDirection.Row);
+			cell.style.alignItems.set(Align.Center);
+			UILabel label = new UILabel(text);
+			label.setFontSize(13f);
+			label.style.flexShrink.set(1f);
+			label.style.minWidth.set(0f, Unit.Pixel);
+			cell.addChild(label);
+			return cell;
+		}
+
+		private static OZUIElement listActionChip(String text, boolean danger, Runnable action) {
+			float r = danger ? 0.55f : 0.20f;
+			float g = danger ? 0.18f : 0.45f;
+			float b = danger ? 0.18f : 0.25f;
+			return recipeChip(text, r, g, b, LIST_ACTION_WIDTH, 24f, action);
 		}
 
 		private OZUIElement expandToggle(String name, boolean open) {
@@ -497,15 +579,6 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			return icon;
 		}
 
-		private static UILabel growText(String text, float size) {
-			UILabel label = new UILabel(text);
-			label.setFontSize(size);
-			label.style.flexGrow.set(1f);
-			label.style.flexShrink.set(1f);
-			label.style.minWidth.set(0f, Unit.Pixel);
-			return label;
-		}
-
 		private static OZUIElement flexRow(float minHeight) {
 			OZUIElement row = new OZUIElement();
 			row.style.width.set(100f, Unit.Percent);
@@ -531,6 +604,15 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			label.setFontSize(size);
 			label.style.width.set(100f, Unit.Percent);
 			label.style.minHeight.set(size + 6f, Unit.Pixel);
+			return label;
+		}
+
+		private static UILabel sectionTitle(String text, float marginTop) {
+			UILabel label = line(text, 18f);
+			if (marginTop > 0f) {
+				label.style.marginTop.set(marginTop, Unit.Pixel);
+			}
+			label.style.marginBottom.set(4f, Unit.Pixel);
 			return label;
 		}
 	}

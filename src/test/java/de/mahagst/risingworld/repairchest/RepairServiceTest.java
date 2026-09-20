@@ -17,6 +17,21 @@ import net.risingworld.api.objects.Storage;
 
 class RepairServiceTest {
 	@Test
+	void setGoldFeePersistsWithoutTouchingWhitelist() throws Exception {
+		var repository = mock(RepairRepository.class);
+		var store = mock(RepairSettingsStore.class);
+		var original = RepairSettings.defaults();
+		var service = new RepairService(repository, original, store, Runnable::run);
+		assertNull(service.setGoldFee(0));
+		assertEquals(0, service.settings().goldFee());
+		assertEquals(original.whitelist(), service.settings().whitelist());
+		assertEquals("Gold fee must be 0 or more.", service.setGoldFee(-1));
+		assertEquals(0, service.settings().goldFee());
+		verify(store).save(service.settings());
+		verifyNoInteractions(repository);
+	}
+
+	@Test
 	void firstRecipeEditSavesOnceWithoutRewritingWhitelist() throws Exception {
 		var repository = mock(RepairRepository.class);
 		var store = mock(RepairSettingsStore.class);

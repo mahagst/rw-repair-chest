@@ -11,6 +11,17 @@ import org.junit.jupiter.api.io.TempDir;
 
 class RepairSettingsTest {
 	@Test
+	void withGoldFeeReplacesFeeAndKeepsOtherKnobs() {
+		var original = RepairSettings.defaults();
+		var updated = original.withGoldFee(9);
+		assertEquals(9, updated.goldFee());
+		assertEquals(original.goldItemName(), updated.goldItemName());
+		assertEquals(original.whitelist(), updated.whitelist());
+		assertEquals(original.manualRecipes(), updated.manualRecipes());
+		assertSame(original, original.withGoldFee(original.goldFee()));
+	}
+
+	@Test
 	void withWhitelistReplacesNamesAndKeepsOtherKnobs() {
 		var original = RepairSettings.defaults();
 		var names = List.of("pickaxe");

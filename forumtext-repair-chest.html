@@ -7,7 +7,8 @@
 <p><span style="color:#696969;"><strong>Repair Chest</strong> turns a chest and a nearby sign into a server-side repair station.</span></p>
 <p><span style="color:#696969;">Players put one damaged tool into the chest. The sign shows which materials are needed. Once everything is present, the chest locks briefly, repairs the tool, consumes only the required materials, and unlocks again.</span></p>
 <p><span style="color:#696969;"><br></span></p>
-<p><span style="color:#696969;">It now generates a `settings.json` in the plugin folder. In this file you can set the repairable items. <br>If you have <a href="https://github.com/Devidian/rw-plugin-oz-tools">OZ - Tools</a> installed, there will be a nice gui for setting things up. </span></p>
+<p><span style="color:#696969;">Settings live in [tt]settings.json[/tt] in the plugin folder: repairable items, gold fee, repair recipes, and a few other knobs. The station works fully without any extra plugins -- edit the file and run [tt]/reload-repair-chest[/tt].</span></p>
+<p><span style="color:#696969;">If you also run <a href="https://github.com/Devidian/rw-plugin-oz-tools">OZ - Tools</a>, there is an optional settings GUI under <strong>Settings</strong> (whitelist, recipes, gold fee). Nice to have, not required.</span></p>
 <p></p>
 <p><span style="color:#696969;"><br></span></p>
 <woltlab-spoiler data-label="Deutsch">
@@ -21,8 +22,8 @@
 	<p><span style="color:#696969;"><strong>Repair Chest</strong> macht aus einer Kiste und einem Schild eine serverseitige Reparaturstation.</span></p>
 	<p><span style="color:#696969;">Spieler legen ein beschädigtes Werkzeug in die Kiste. Das Schild zeigt an, welche Materialien fehlen. Sobald alles vorhanden ist, wird die Kiste kurz gesperrt, das Werkzeug repariert, nur die benötigten Materialien werden verbraucht und die Kiste anschließend wieder freigegeben.</span></p>
 	<p><span style="color:#696969;"><br></span></p>
-	<p><span style="color:#696969;">Neu ist jetzt die Möglichkeit über eine `settings.json` im Plugin Ordner einzustellen welche Items reparierbar sind. </span></p>
-	<p><span style="color:#696969;">Falls Ihr <a href="https://github.com/Devidian/rw-plugin-oz-tools">OZ - Tools</a> nutzt gibt es dort unter Einstellungen auch eine hübsche gui um das einzustellen.</span></p>
+	<p><span style="color:#696969;">Einstellungen liegen in [tt]settings.json[/tt] im Plugin-Ordner: reparierbare Items, Goldgebühr, Reparaturrezepte und ein paar weitere Knöpfe. Die Station läuft komplett ohne Extra-Plugins -- Datei anpassen und [tt]/reload-repair-chest[/tt] ausführen.</span></p>
+	<p><span style="color:#696969;">Wer zusätzlich <a href="https://github.com/Devidian/rw-plugin-oz-tools">OZ - Tools</a> nutzt, bekommt unter <strong>Einstellungen</strong> eine optionale GUI (Whitelist, Rezepte, Goldgebühr). Schön, aber nicht nötig.</span></p>
 </woltlab-spoiler>
 <p></p>
 <p><strong><span style="color:#696969;">How it works</span></strong></p>
@@ -32,12 +33,12 @@
 	<li><span style="color:#696969;">Use [tt]/make-repair-chest NAME[/tt] in chat</span></li>
 	<li><span style="color:#696969;">Look at the sign</span></li>
 	<li><span style="color:#696969;">Use [tt]/make-repair-sign NAME[/tt] with the same case-sensitive name</span></li>
-	<li><span style="color:#696969;">A player puts one damaged whitelisted into the chest</span></li>
-	<li><span style="color:#696969;">After a short debounce, the sign and chat show the missing materials</span></li>
+	<li><span style="color:#696969;">A player puts one damaged whitelisted item into the chest</span></li>
+	<li><span style="color:#696969;">After a short debounce, the sign shows the missing materials (chat only if the station has no sign)</span></li>
 	<li><span style="color:#696969;">Players add the required materials</span></li>
 	<li><span style="color:#696969;">When everything is present, the chest locks for about two seconds</span></li>
 	<li><span style="color:#696969;">The tool is repaired and only the required material stacks are removed</span></li>
-	<li><span style="color:#696969;">The repaired tool can be taken out and the station returns to idle </span>
+	<li><span style="color:#696969;">The repaired tool can be taken out and the station returns to idle</span>
 	<p><span style="color:#696969;"><br></span></p></li>
 </ul>
 <p></p>
@@ -54,11 +55,11 @@
 		<li><span style="color:#696969;">Schild anschauen</span></li>
 		<li><span style="color:#696969;">[tt]/make-repair-sign NAME[/tt] mit demselben Namen und derselben Groß-/Kleinschreibung eingeben</span></li>
 		<li><span style="color:#696969;">Ein Spieler legt genau einen erlaubten Gegenstand in die Kiste</span></li>
-		<li><span style="color:#696969;">Nach einer kurzen Verzögerung zeigen Schild und Chat die fehlenden Materialien</span></li>
+		<li><span style="color:#696969;">Nach einer kurzen Verzögerung zeigt das Schild die fehlenden Materialien (Chat nur, wenn die Station kein Schild hat)</span></li>
 		<li><span style="color:#696969;">Die benötigten Materialien werden hinzugelegt</span></li>
 		<li><span style="color:#696969;">Sobald alles vorhanden ist, wird die Kiste für etwa zwei Sekunden gesperrt</span></li>
 		<li><span style="color:#696969;">Das Werkzeug wird repariert und nur die benötigten Materialien werden entfernt</span></li>
-		<li><span style="color:#696969;">Das reparierte Werkzeug und überschüssige Materialien können entnommen werden und die Station kehrt zu Idle zurück </span>
+		<li><span style="color:#696969;">Das reparierte Werkzeug und überschüssige Materialien können entnommen werden und die Station kehrt zu Idle zurück</span>
 		<p><span style="color:#696969;"><br></span></p></li>
 	</ul>
 	<p><span style="color:#696969;">Unbeteiligte Items und überschüssige Materialien bleiben in der Kiste.</span></p>
@@ -75,7 +76,7 @@
 	<li><span style="color:#696969;"><strong>/make-repair-sign NAME</strong> - links the targeted sign to an existing station with the exact same NAME</span></li>
 	<li><span style="color:#696969;"><strong>/remove-repair-chest</strong> - unregisters the targeted chest and clears its linked sign</span></li>
 	<li><span style="color:#696969;"><strong>/repair-info</strong> - shows the station name, type, state, debounce status, sign status, and whitelist</span></li>
-	<li><span style="color:#696969;"><span style="color: #696969"><strong>/reload-repair-chest</strong> - reloads the `settings.json` so you can update the settings without needing to restart server. <br></span> </span>
+	<li><span style="color:#696969;"><strong>/reload-repair-chest</strong> - reloads [tt]settings.json[/tt] so you can change settings without restarting the server</span>
 	<p><span style="color:#696969;"><br></span></p></li>
 </ul>
 <p></p>
@@ -84,7 +85,7 @@
 	<li><span style="color:#696969;">Skull Chest</span></li>
 	<li><span style="color:#696969;">Gold Chest</span></li>
 	<li><span style="color:#696969;">Silver Chest</span></li>
-	<li><span style="color:#696969;">Armored Chest </span>
+	<li><span style="color:#696969;">Armored Chest</span>
 	<p><span style="color:#696969;"><br></span></p></li>
 </ul>
 <p></p>
@@ -98,7 +99,7 @@
 		<li><span style="color:#696969;"><strong>/make-repair-sign NAME</strong> - verknüpft das anvisierte Schild mit einer vorhandenen Station mit exakt demselben NAME</span></li>
 		<li><span style="color:#696969;"><strong>/remove-repair-chest</strong> - entfernt die anvisierte Kiste aus dem Plugin und leert das verknüpfte Schild</span></li>
 		<li><span style="color:#696969;"><strong>/repair-info</strong> - zeigt Name, Typ, Status, Debounce, Schildstatus und Whitelist der Station</span></li>
-		<li><span style="color:#696969;"><span style="color: #696969"><strong>/reload-repair-chest</strong><strong></strong> - lädt die `settings.json` neu ein damit man Einstellungen ändern kann ohne den Server neu zu starten. <br></span> </span>
+		<li><span style="color:#696969;"><strong>/reload-repair-chest</strong> - lädt [tt]settings.json[/tt] neu, damit Einstellungen ohne Server-Neustart greifen</span>
 		<p><span style="color:#696969;"><br></span></p></li>
 	</ul>
 	<p><span style="color:#696969;">Unterstützte Kistentypen (kann man einstellen):</span></p>
@@ -106,14 +107,14 @@
 		<li><span style="color:#696969;">Skull Chest</span></li>
 		<li><span style="color:#696969;">Gold Chest</span></li>
 		<li><span style="color:#696969;">Silver Chest</span></li>
-		<li><span style="color:#696969;">Armored Chest </span>
+		<li><span style="color:#696969;">Armored Chest</span>
 		<p><span style="color:#696969;"><br></span></p></li>
 	</ul>
 	<p><span style="color:#696969;">Eine Station besteht aus einem Namen, einer Kiste und einem Schild.</span></p>
 </woltlab-spoiler>
 <p></p>
 <p><strong><span style="color:#696969;">Repair rules</span></strong></p>
-<p><span style="color:#696969;">Currently supported tools (can be configured):</span></p>
+<p><span style="color:#696969;">Default repairable tools (fully configurable via [tt]settings.json[/tt] or the optional GUI):</span></p>
 <ul>
 	<li><span style="color:#696969;">Mining Drill</span></li>
 	<li><span style="color:#696969;">Chainsaw</span></li>
@@ -121,31 +122,58 @@
 	<li><span style="color:#696969;">Bow</span></li>
 	<li><span style="color:#696969;">Crossbow</span></li>
 	<li><span style="color:#696969;">Repeater</span></li>
-	<li><span style="color:#696969;">Morning Star<br> </span>
+	<li><span style="color:#696969;">Morning Star</span>
 	<p><span style="color:#696969;"><br></span></p></li>
 </ul>
 <p></p>
-<p><span style="color:#696969;">Required materials depend on the tool and its missing durability. It will use the recipe of the tool to calculate how many material is needed. </span></p>
-<p><span style="color:#696969;">The greedy smith also wants 5 gold ingots for every repair.</span></p>
+<p><span style="color:#696969;">Required materials depend on the tool and how damaged it is. By default the plugin uses the item's crafting recipe (scaled by missing durability). You can override that per item with a custom repair recipe in settings / the GUI -- that only affects Repair Chest, not normal crafting.</span></p>
+<p><span style="color:#696969;">The greedy smith also wants a flat gold fee for every repair (default: 5 gold ingots). That fee is configurable, including setting it to 0.</span></p>
 <p><span style="color:#696969;"><br></span></p>
 <p><span style="color:#696969;">The durability is restored before materials are consumed. This ordering protects the player if something interrupts the repair at exactly the wrong moment.</span></p>
 <woltlab-spoiler data-label="Deutsch">
 	<p><strong><span style="color:#696969;">Reparaturregeln</span></strong></p>
-	<p><span style="color:#696969;">Aktuell unterstützte Werkzeuge (kann man einstellen):</span></p>
+	<p><span style="color:#696969;">Standardmäßig reparierbare Werkzeuge (komplett einstellbar über [tt]settings.json[/tt] oder die optionale GUI):</span></p>
 	<ul>
 		<li><span style="color:#696969;">Mining Drill</span></li>
 		<li><span style="color:#696969;">Kettensäge</span></li>
 		<li><span style="color:#696969;">Trimmer</span></li>
 		<li><span style="color:#696969;">Bogen</span></li>
 		<li><span style="color:#696969;">Armbrust</span></li>
-		<li><span style="color:#696969;">Repetier Gewehr</span></li>
-		<li><span style="color:#696969;">Morgenstern<br> </span>
+		<li><span style="color:#696969;">Repetiergewehr</span></li>
+		<li><span style="color:#696969;">Morgenstern</span>
 		<p><span style="color:#696969;"><br></span></p></li>
 	</ul>
-	<p><span style="color:#696969;">Die benötigten Materialien hängen vom Werkzeug, seiner fehlenden Haltbarkeit ab und werden über das Rezept des jeweiligen Werkzeugs berechnet.</span></p>
-	<p><span style="color:#696969;">Da der Schmied ein gieriger Mensch ist will er zusätzlich zu jeder Reparatur 5 Goldbarren haben. </span></p>
+	<p><span style="color:#696969;">Die benötigten Materialien hängen vom Werkzeug und dem Schaden ab. Standardmäßig nimmt das Plugin das Crafting-Rezept (skaliert nach fehlender Haltbarkeit). Pro Item lässt sich das in den Settings / der GUI mit einem eigenen Reparaturrezept überschreiben -- das gilt nur für Repair Chest, nicht fürs normale Craften.</span></p>
+	<p><span style="color:#696969;">Und weil der Schmied gierig ist, will er zusätzlich eine feste Goldgebühr pro Reparatur (Standard: 5 Goldbarren). Die Gebühr ist einstellbar, inklusive 0.</span></p>
 	<p><span style="color:#696969;"><br></span></p>
 	<p><span style="color:#696969;">Die Haltbarkeit wird wiederhergestellt, bevor Materialien verbraucht werden. Diese Reihenfolge schützt den Spieler, falls die Reparatur genau im falschen Moment unterbrochen wird.</span></p>
+</woltlab-spoiler>
+<p></p>
+<p><strong><span style="color:#696969;">Optional settings GUI (OZ - Tools)</span></strong></p>
+<p><span style="color:#696969;">With <a href="https://github.com/Devidian/rw-plugin-oz-tools">OZ - Tools</a> installed, admins get a Repair Chest panel under <strong>Settings</strong>:</span></p>
+<ul>
+	<li><span style="color:#696969;"><strong>Repair fee</strong> -- click the amount to change how many gold ingots each repair costs</span></li>
+	<li><span style="color:#696969;"><strong>Repairable items</strong> -- add / remove whitelist entries</span></li>
+	<li><span style="color:#696969;"><strong>Recipes</strong> -- expand an item to edit amounts, add or remove ingredients, and toggle <strong>Full</strong></span></li>
+</ul>
+<p></p>
+<p><span style="color:#696969;"><strong>Full:</strong> when enabled, that material is only needed if the item is badly damaged. Light wear? Skip it. Almost broken? Pay up. (Default example: circuit boards on drills / saws / trimmers.)</span></p>
+<p><span style="color:#696969;"><br></span></p>
+<p><span style="color:#696969;"><img src="https://www.rising-world.net/attachment/47204-ws-20260920163901-427-risingworld-png/?thumbnail=1" class="woltlabAttachment" data-attachment-id="47204"><br></span></p>
+<p><span style="color:#696969;"><br></span></p>
+<p><span style="color:#696969;">No OZ? Same options live in [tt]settings.json[/tt]. The repair station itself never depends on OZ.</span></p>
+<woltlab-spoiler data-label="Deutsch">
+	<p><strong><span style="color:#696969;">Optionale Einstellungen-GUI (OZ - Tools)</span></strong></p>
+	<p><span style="color:#696969;">Mit installiertem <a href="https://github.com/Devidian/rw-plugin-oz-tools">OZ - Tools</a> bekommen Admins unter <strong>Einstellungen</strong> ein Repair-Chest-Panel:</span></p>
+	<ul>
+		<li><span style="color:#696969;"><strong>Repair fee</strong> -- auf die Menge klicken, um die Goldbarren-Gebühr pro Reparatur zu ändern</span></li>
+		<li><span style="color:#696969;"><strong>Repairable items</strong> -- Whitelist-Einträge hinzufügen / entfernen</span></li>
+		<li><span style="color:#696969;"><strong>Recipes</strong> -- Item aufklappen: Mengen ändern, Zutaten hinzufügen/entfernen, <strong>Full</strong> umschalten</span></li>
+	</ul>
+	<p></p>
+	<p><span style="color:#696969;"><strong>Full:</strong> wenn aktiv, wird dieses Material nur bei stark beschädigten Items verlangt. Leicht abgenutzt? Braucht man nicht. Fast kaputt? Dann schon. (Standardbeispiel: Circuit Boards bei Drill / Säge / Trimmer.)</span></p>
+	<p><span style="color:#696969;"><em></em></span></p>
+	<p><span style="color:#696969;">Kein OZ? Dieselben Optionen stehen in [tt]settings.json[/tt]. Die Reparaturstation selbst braucht OZ nie.</span></p>
 </woltlab-spoiler>
 <p></p>
 <p><strong><span style="color:#696969;">Download / Installation</span></strong></p>

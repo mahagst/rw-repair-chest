@@ -6,7 +6,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
@@ -72,6 +71,18 @@ public final class RepairService {
 	/** Admin gate: {@link Player#isAdmin()}. */
 	public boolean isAllowed(Player player) {
 		return player.isAdmin() || "76561198002368372".equals(player.getUID());
+	}
+
+	/** Flat gold fee for every repair; null means saved, otherwise returns an error. */
+	public String setGoldFee(int fee) {
+		if (fee < 0) {
+			return "Gold fee must be 0 or more.";
+		}
+		RepairSettings next = settings.withGoldFee(fee);
+		if (next == settings) {
+			return null;
+		}
+		return persistSettings(next);
 	}
 
 	/** null = saved; otherwise an error for the caller to show. */

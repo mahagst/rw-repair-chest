@@ -75,6 +75,25 @@ public record RepairSettings(
 		return copy(fullPriceOnlyIngredients, manualRecipes, names);
 	}
 
+	/** Flat gold fee charged on every repair (0 = none). */
+	public RepairSettings withGoldFee(int fee) {
+		if (fee == goldFee) {
+			return this;
+		}
+		return new RepairSettings(
+				debounceSeconds,
+				postTakeScanSeconds,
+				repairSeconds,
+				interactDistance,
+				fullPriceRemainingPercent,
+				fee,
+				goldItemName,
+				fullPriceOnlyIngredients,
+				manualRecipes,
+				allowedChestTypes,
+				whitelist);
+	}
+
 	/** Replace or append a manual recipe for {@code recipe.targetName()}. */
 	public RepairSettings withManualRecipe(ManualRecipe recipe) {
 		if (recipe == null || recipe.targetName() == null || recipe.targetName().isBlank()) {
