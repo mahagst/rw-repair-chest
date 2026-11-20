@@ -10,10 +10,10 @@
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.source>20</maven.compiler.source>
-    <maven.compiler.target>20</maven.compiler.target>
-    <rw.plugin.api.version>0.9.3</rw.plugin.api.version>
-    <oz.tools.version>0.24.6</oz.tools.version>
+    <maven.compiler.source>25</maven.compiler.source>
+    <maven.compiler.target>25</maven.compiler.target>
+    <rw.plugin.api.version>0.9.3.2</rw.plugin.api.version>
+    <oz.tools.version>0.26.3</oz.tools.version>
   </properties>
 
   <dependencies>
@@ -26,7 +26,7 @@
     <dependency>
       <groupId>org.mockito</groupId>
       <artifactId>mockito-core</artifactId>
-      <version>5.15.2</version>
+      <version>5.24.0</version>
       <scope>test</scope>
     </dependency>
     <!-- provided: install once via .\_tools\bootstrap-libs.ps1 -->

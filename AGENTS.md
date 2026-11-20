@@ -1,6 +1,6 @@
 # AGENTS.md -- rw-repair-chest
 
-Rising World server plugin (Unity API **0.9.3**): named repair stations (chest + optional sign). Player puts one damaged whitelisted item in; after debounce the plugin quotes materials (sign, or chat if no sign). When mats are complete: lock briefly, restore durability, consume only needed stacks, unlock. Leftovers stay.
+Rising World server plugin (Unity API **0.9.3.2**): named repair stations (chest + optional sign). Player puts one damaged whitelisted item in; after debounce the plugin quotes materials (sign, or chat if no sign). When mats are complete: lock briefly, restore durability, consume only needed stacks, unlock. Leftovers stay.
 
 Chat with the user in German. Code, identifiers, and commits in English. ASCII punctuation in files (`--`, `...`, `->`); German umlauts in prose are fine.
 
@@ -121,7 +121,7 @@ Messages, RepairStation
 
 ## Build
 
-Java 20. JAR `RepairChest` -> `plugins/RepairChest/`. `plugin.yml` must be at `resources/plugin.yml` inside the JAR (`src/main/resources/resources/plugin.yml`). Current version: see `pom.xml` / `plugin.yml` (**1.2.8**).
+Java 25. JAR `RepairChest` -> `plugins/RepairChest/`. `plugin.yml` must be at `resources/plugin.yml` inside the JAR (`src/main/resources/resources/plugin.yml`). Current version: see `pom.xml` / `plugin.yml` (**1.3.2**).
 `plugin-api` and `rw-plugin-oz-tools` are `provided` -- install once into local `.m2` via workspace bootstrap (not on every Maven run).
 
 ```powershell
