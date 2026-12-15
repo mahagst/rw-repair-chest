@@ -87,9 +87,11 @@ If `"OZ - Tools"` is present, `oz.OzWhitelistUi` under **Einstellungen**:
 - **Repair fee** -- amount chip -> `setGoldFee`
 - **Repairable items** -- accordion: amount, Full toggle, add/remove ingredients
 
-Needs OZ with UI themes (**0.34+**); older OZ fails class load and skips the  
-panel. Core must not `import de.omegazirkel...`; load via `Class.forName`.  
-No unregister API -- disable clears a flag only. Without OZ: JSON + commands.
+Needs OZ Tools **0.34+** (UI themes + scoped settings registration). Older OZ  
+fails class load and skips the panel. Register via  
+`registerScopedPlayerPluginSettings`; `onDisable` runs the returned cleanup  
+`Runnable` so the Einstellungen entry is removed. Core must not  
+`import de.omegazirkel...`; load via `Class.forName`. Without OZ: JSON + commands.
 
 ## Lock / API pitfalls
 - Lock = `ObjectElement.setInfo(0|1)`, **not** `setStatus` / `setAttribute`.

@@ -51,7 +51,8 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 	private static final float LIST_TOGGLE_WIDTH = 22f;
 	private static final float LIST_ACTION_WIDTH = 72f;
 
-	private static volatile boolean registered;
+	/** Cleanup from {@link PlayerPluginSettingsOverlay#registerScopedPlayerPluginSettings}; null when inactive. */
+	private static volatile Runnable unregisterHook;
 
 	private final RepairService service;
 	private final Set<String> expanded = new HashSet<>();
@@ -64,18 +65,26 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 	}
 
 	public static void register(String pluginName, String version, RepairService service) {
-		if (registered) {
+		if (unregisterHook != null) {
 			return;
 		}
-		PlayerPluginSettingsOverlay.registerPlayerPluginSettings(new OzWhitelistUi(pluginName, version, service));
-		registered = true;
+		unregisterHook = PlayerPluginSettingsOverlay.registerScopedPlayerPluginSettings(
+				new OzWhitelistUi(pluginName, version, service));
 		System.out.println("[RepairChest] OZ settings UI registered (Einstellungen tab)");
 	}
 
 	public static void unregister() {
-		registered = false;
-		System.out.println(
-				"[RepairChest] OZ settings UI unregistered (OZ has no unregisterPlayerPluginSettings; entry may remain until server restart)");
+		Runnable hook = unregisterHook;
+		unregisterHook = null;
+		if (hook == null) {
+			return;
+		}
+		hook.run();
+		System.out.println("[RepairChest] OZ settings UI unregistered");
+	}
+
+	private static boolean isLive() {
+		return unregisterHook != null;
 	}
 
 	@Override
@@ -97,7 +106,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		protected void redrawContent() {
 			flexWrapper.removeAllChilds();
 			hideHorizontalScroll(settingsContainer);
-			if (!registered) {
+			if (!isLive()) {
 				return;
 			}
 			OZUIElement body = fullWidthColumn();
@@ -146,7 +155,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void editGoldFee(int current) {
-			if (!registered || !ui.service.isAllowed(player)) {
+			if (!isLive() || !ui.service.isAllowed(player)) {
 				return;
 			}
 			player.showInputMessageBox("Gold fee", "Gold bars charged for every repair (0 = none).",
@@ -154,7 +163,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void onGoldFeeEntered(String text) {
-			if (!registered || text == null) {
+			if (!isLive() || text == null) {
 				return;
 			}
 			int fee;
@@ -358,7 +367,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void editAmount(String target, String itemName, int current) {
-			if (!registered || !ui.service.isAllowed(player)) {
+			if (!isLive() || !ui.service.isAllowed(player)) {
 				return;
 			}
 			player.showInputMessageBox("Amount", "Repair amount for this ingredient.", String.valueOf(current),
@@ -366,7 +375,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void onAmountEntered(String target, String itemName, String text) {
-			if (!registered || text == null) {
+			if (!isLive() || text == null) {
 				return;
 			}
 			int amount;
@@ -383,7 +392,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void toggleFullPriceOnly(String target, String itemName, boolean fullPriceOnly) {
-			if (!registered || !ui.service.isAllowed(player)) {
+			if (!isLive() || !ui.service.isAllowed(player)) {
 				return;
 			}
 			ui.lastStatus = ui.service.setIngredientFullPriceOnly(target, itemName, fullPriceOnly);
@@ -391,7 +400,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void removeIngredient(String target, String itemName) {
-			if (!registered || !ui.service.isAllowed(player)) {
+			if (!isLive() || !ui.service.isAllowed(player)) {
 				return;
 			}
 			ui.lastStatus = ui.service.removeIngredient(target, itemName);
@@ -399,14 +408,14 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void pickIngredient(String target) {
-			if (!registered || !ui.service.isAllowed(player)) {
+			if (!isLive() || !ui.service.isAllowed(player)) {
 				return;
 			}
 			player.showItemSelectionMenu(true, false, false, false, item -> onIngredientPicked(target, item));
 		}
 
 		private void onIngredientPicked(String target, ItemData item) {
-			if (!registered) {
+			if (!isLive()) {
 				return;
 			}
 			if (item != null) {
@@ -492,7 +501,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void toggleExpand(String name) {
-			if (!registered || !ui.service.isAllowed(player)) {
+			if (!isLive() || !ui.service.isAllowed(player)) {
 				return;
 			}
 			if (!ui.expanded.add(name)) {
@@ -508,14 +517,14 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void pickItem() {
-			if (!registered || !ui.service.isAllowed(player)) {
+			if (!isLive() || !ui.service.isAllowed(player)) {
 				return;
 			}
 			player.showItemSelectionMenu(true, false, false, false, this::onItemPicked);
 		}
 
 		private void onItemPicked(ItemData item) {
-			if (!registered) {
+			if (!isLive()) {
 				return;
 			}
 			if (item != null) {
@@ -530,7 +539,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private void removeItem(String name) {
-			if (!registered || !ui.service.isAllowed(player)) {
+			if (!isLive() || !ui.service.isAllowed(player)) {
 				return;
 			}
 			ui.lastStatus = ui.service.removeRepairable(name);
