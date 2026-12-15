@@ -12,8 +12,8 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.source>25</maven.compiler.source>
     <maven.compiler.target>25</maven.compiler.target>
-    <rw.plugin.api.version>0.9.3.2</rw.plugin.api.version>
-    <oz.tools.version>0.26.3</oz.tools.version>
+    <rw.plugin.api.version>0.9.4</rw.plugin.api.version>
+    <oz.tools.version>0.36.1</oz.tools.version>
   </properties>
 
   <dependencies>

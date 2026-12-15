@@ -10,6 +10,7 @@ import de.omegazirkel.risingworld.tools.ui.BasePlayerPluginSettingsPanel;
 import de.omegazirkel.risingworld.tools.ui.OZUIElement;
 import de.omegazirkel.risingworld.tools.ui.PlayerPluginSettings;
 import de.omegazirkel.risingworld.tools.ui.PlayerPluginSettingsOverlay;
+import de.omegazirkel.risingworld.tools.ui.theme.UITheme;
 import net.risingworld.api.assets.TextureAsset;
 import net.risingworld.api.definitions.Definitions;
 import net.risingworld.api.definitions.Items;
@@ -34,7 +35,8 @@ import net.risingworld.api.utils.ItemData;
  * <p>
  * Each whitelist item is an accordion block: a header row plus, when expanded,
  * a separate inset recipe panel. Gold fee, amount, add/remove and full-price-only
- * save immediately to settings.json (amounts via input popup).
+ * save immediately to settings.json (amounts via input popup). Colors use the
+ * server-wide {@link UITheme} roles so Appearance theme switches apply after reopen.
  */
 public final class OzWhitelistUi extends PlayerPluginSettings {
 	private static final String OZ_OVERLAY_ATTRIBUTE = "tools.ui.overlay";
@@ -48,12 +50,6 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 	private static final float LIST_NAME_WIDTH = 160f;
 	private static final float LIST_TOGGLE_WIDTH = 22f;
 	private static final float LIST_ACTION_WIDTH = 72f;
-
-	/** Inset recipe-panel fill against the dark settings background. */
-	private static final float[] RECIPE_BG = { 0.16f, 0.18f, 0.22f, 0.95f };
-	/** Soft gold left edge matching the OZ accent. */
-	private static final float[] RECIPE_ACCENT = { 0.72f, 0.58f, 0.28f, 0.85f };
-	private static final float[] RECIPE_TEXT = { 0.72f, 0.76f, 0.82f, 1f };
 
 	private static volatile boolean registered;
 
@@ -135,10 +131,11 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			OZUIElement row = flexRow(32f);
 			row.style.justifyContent.set(Justify.FlexStart);
 			row.style.borderBottomWidth.set(1f);
-			row.style.borderBottomColor.set(1f, 1f, 1f, 0.1f);
+			row.style.borderBottomColor.set(theme("separator.secondary", 0x5E4A25FF));
 			row.addChild(itemIcon(gold, 24f));
 			UILabel name = new UILabel(displayName(gold, settings.goldItemName()));
 			name.setFontSize(13f);
+			name.setFontColor(theme("text.primary", 0xF4F0E6FF));
 			name.style.flexShrink.set(0f);
 			name.style.marginLeft.set(6f, Unit.Pixel);
 			name.style.marginRight.set(10f, Unit.Pixel);
@@ -187,7 +184,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			OZUIElement row = flexRow(32f);
 			row.style.justifyContent.set(Justify.FlexStart);
 			row.style.borderBottomWidth.set(1f);
-			row.style.borderBottomColor.set(1f, 1f, 1f, 0.1f);
+			row.style.borderBottomColor.set(theme("separator.secondary", 0x5E4A25FF));
 			row.addChild(expandToggle(name, open));
 			row.addChild(itemIcon(def, 24f));
 			row.addChild(listNameCol(displayName(def, name)));
@@ -197,7 +194,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 
 		private OZUIElement recipePanel(String itemName) {
 			OZUIElement panel = fullWidthColumn();
-			panel.setBackgroundColor(RECIPE_BG[0], RECIPE_BG[1], RECIPE_BG[2], RECIPE_BG[3]);
+			UITheme.applyBackground(panel, "settings.groupBackground", 0x0F0E0ACC);
 			panel.style.marginLeft.set(8f, Unit.Pixel);
 			panel.style.marginTop.set(1f, Unit.Pixel);
 			panel.style.marginBottom.set(4f, Unit.Pixel);
@@ -206,8 +203,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			panel.style.paddingTop.set(2f, Unit.Pixel);
 			panel.style.paddingBottom.set(2f, Unit.Pixel);
 			panel.style.borderLeftWidth.set(3f);
-			panel.style.borderLeftColor.set(
-					RECIPE_ACCENT[0], RECIPE_ACCENT[1], RECIPE_ACCENT[2], RECIPE_ACCENT[3]);
+			panel.style.borderLeftColor.set(theme("settings.groupBorder", 0xD7AE55AA));
 			panel.addChild(recipeHeaderRow());
 			List<RepairPricing.Need> mats = RepairPricing.rawRecipeIngredients(itemName, ui.service.settings());
 			if (mats.isEmpty()) {
@@ -308,23 +304,28 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		private static UILabel cellLabel(String text, float size) {
 			UILabel label = new UILabel(text);
 			label.setFontSize(size);
-			label.setFontColor(RECIPE_TEXT[0], RECIPE_TEXT[1], RECIPE_TEXT[2], RECIPE_TEXT[3]);
+			label.setFontColor(theme("text.muted", 0xC8C0B2FF));
 			return label;
 		}
 
 		private OZUIElement fullToggle(boolean on, Runnable action) {
-			return recipeChip(on ? "x" : "-", on ? 0.25f : 0.12f, on ? 0.45f : 0.14f, on ? 0.28f : 0.16f,
+			int bg = on
+					? theme("switch.positiveActive", 0x1D4D2AFF)
+					: theme("switch.positiveInactive", 0x182F20FF);
+			return recipeChip(on ? "x" : "-", bg, theme("button.primary.text", 0xF4F0E6FF),
 					RECIPE_FULL_WIDTH, 20f, action);
 		}
 
 		private OZUIElement recipeButton(String text, boolean danger, Runnable action) {
-			float r = danger ? 0.55f : 0.20f;
-			float g = danger ? 0.18f : 0.45f;
-			float b = danger ? 0.18f : 0.25f;
-			return recipeChip(text, r, g, b, RECIPE_ACTION_WIDTH, 20f, action);
+			if (danger) {
+				return recipeChip(text, theme("button.negative.background", 0xCC3333FF),
+						theme("button.negative.text", 0xFFFFFFFF), RECIPE_ACTION_WIDTH, 20f, action);
+			}
+			return recipeChip(text, theme("button.positive.background", 0x269F59FF),
+					theme("button.positive.text", 0xFFFFFFFF), RECIPE_ACTION_WIDTH, 20f, action);
 		}
 
-		private static OZUIElement recipeChip(String text, float r, float g, float b, float width, float height,
+		private static OZUIElement recipeChip(String text, int background, int foreground, float width, float height,
 				Runnable action) {
 			OZUIElement btn = new OZUIElement();
 			btn.setSize(width, height, false);
@@ -332,12 +333,12 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			btn.style.width.set(width, Unit.Pixel);
 			btn.style.height.set(height, Unit.Pixel);
 			btn.style.flexShrink.set(0f);
-			btn.setBackgroundColor(r, g, b, 0.95f);
+			btn.setBackgroundColor(background);
 			btn.setClickable(true);
 			btn.setClickAction(event -> action.run());
 			UILabel label = new UILabel(text);
 			label.setFontSize(height >= 24f ? 12f : 11f);
-			label.setFontColor(1f, 1f, 1f, 1f);
+			label.setFontColor(foreground);
 			label.setTextAlign(TextAnchor.MiddleCenter);
 			label.setPivot(Pivot.MiddleCenter);
 			label.setSize(width, height, false);
@@ -352,7 +353,8 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 
 		/** Clickable amount / fee chip with a solid background so it reads as editable. */
 		private static OZUIElement valueChip(String text, float width, float height, Runnable action) {
-			return recipeChip(text, RECIPE_ACCENT[0], RECIPE_ACCENT[1], RECIPE_ACCENT[2], width, height, action);
+			return recipeChip(text, theme("button.primary.background", 0x201B13D8),
+					theme("button.primary.text", 0xF4F0E6FF), width, height, action);
 		}
 
 		private void editAmount(String target, String itemName, int current) {
@@ -452,6 +454,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			cell.style.alignItems.set(Align.Center);
 			UILabel label = new UILabel(text);
 			label.setFontSize(13f);
+			label.setFontColor(theme("text.primary", 0xF4F0E6FF));
 			label.style.flexShrink.set(1f);
 			label.style.minWidth.set(0f, Unit.Pixel);
 			cell.addChild(label);
@@ -459,10 +462,12 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		}
 
 		private static OZUIElement listActionChip(String text, boolean danger, Runnable action) {
-			float r = danger ? 0.55f : 0.20f;
-			float g = danger ? 0.18f : 0.45f;
-			float b = danger ? 0.18f : 0.25f;
-			return recipeChip(text, r, g, b, LIST_ACTION_WIDTH, 24f, action);
+			if (danger) {
+				return recipeChip(text, theme("button.negative.background", 0xCC3333FF),
+						theme("button.negative.text", 0xFFFFFFFF), LIST_ACTION_WIDTH, 24f, action);
+			}
+			return recipeChip(text, theme("button.positive.background", 0x269F59FF),
+					theme("button.positive.text", 0xFFFFFFFF), LIST_ACTION_WIDTH, 24f, action);
 		}
 
 		private OZUIElement expandToggle(String name, boolean open) {
@@ -473,11 +478,17 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 			btn.setClickAction(event -> toggleExpand(name));
 			UILabel arrow = new UILabel(open ? "v" : ">");
 			arrow.setFontSize(14f);
+			arrow.setFontColor(theme("text.accent", 0xF2C766FF));
 			arrow.setTextAlign(TextAnchor.MiddleCenter);
 			arrow.style.width.set(22f, Unit.Pixel);
 			arrow.style.height.set(22f, Unit.Pixel);
 			btn.addChild(arrow);
 			return btn;
+		}
+
+		/** Shared OZ palette; missing roles keep the oz-default fallback. */
+		private static int theme(String role, int fallback) {
+			return UITheme.color(role, fallback);
 		}
 
 		private void toggleExpand(String name) {
@@ -602,6 +613,7 @@ public final class OzWhitelistUi extends PlayerPluginSettings {
 		private static UILabel line(String text, float size) {
 			UILabel label = new UILabel(text);
 			label.setFontSize(size);
+			label.setFontColor(theme("text.primary", 0xF4F0E6FF));
 			label.style.width.set(100f, Unit.Percent);
 			label.style.minHeight.set(size + 6f, Unit.Pixel);
 			return label;

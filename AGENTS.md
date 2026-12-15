@@ -1,10 +1,10 @@
 # AGENTS.md -- rw-repair-chest
 
-Rising World server plugin (Unity API **0.9.3.2**): named repair stations (chest + optional sign). Player puts one damaged whitelisted item in; after debounce the plugin quotes materials (sign, or chat if no sign). When mats are complete: lock briefly, restore durability, consume only needed stacks, unlock. Leftovers stay.
+Rising World server plugin (Unity API **0.9.4**): named repair stations (chest + optional sign). Player puts one damaged whitelisted item in; after debounce the plugin quotes materials (sign, or chat if no sign). When mats are complete: lock briefly, restore durability, consume only needed stacks, unlock. Leftovers stay.
 
 Chat with the user in German. Code, identifiers, and commits in English. ASCII punctuation in files (`--`, `...`, `->`); German umlauts in prose are fine.
 
-Javadoc: local `RisingWorld/Data/SDK`, online <https://javadoc.rising-world.net/latest/>
+Javadoc: local `RisingWorld/Data/SDK`, online <https://javadoc.rising-world.net/latest/>. Compile pin for OZ Tools: see `pom.xml` `<oz.tools.version>` (bootstrap refreshes to latest release).
 
 ## Flow
 
@@ -82,6 +82,8 @@ If plugin `"OZ - Tools"` is present, `oz.OzWhitelistUi` registers under the **Ei
 - **Repair fee** -- gold item icon + name + clickable amount chip (`showInputMessageBox`) -> `setGoldFee`
 - **Repairable items** -- accordion list; expand shows recipe grid (amount chip, Full toggle, Remove / Add ingredient)
 
+Colors go through OZ `UITheme.color` / `applyBackground` (shared roles such as `settings.groupBackground`, `button.positive.*`, `text.muted`). Theme changes apply after reopen of the settings overlay. Requires OZ Tools with UI themes (**0.34+**); older OZ fails class load and the panel is skipped.
+
 Whitelist add uses `Player.showItemSelectionMenu`. Recipe-only and gold-fee edits save `settings.json` once and do **not** rewrite the SQLite whitelist. Whitelist add/remove does. Item list and edit buttons only for `isAllowed`; others see "Admins only". List Remove/Add use the same styled chips as the recipe grid (`ButtonFactory` breaks flex layout here -- do not use it in these rows). Without OZ the plugin runs as before (JSON + commands). Core classes must not `import de.omegazirkel...`; load the UI via `Class.forName` + invoke. OZ has no `unregisterPlayerPluginSettings` -- disable only clears a flag (overlay entry may remain until restart).
 
 ## Lock / API pitfalls
@@ -121,7 +123,7 @@ Messages, RepairStation
 
 ## Build
 
-Java 25. JAR `RepairChest` -> `plugins/RepairChest/`. `plugin.yml` must be at `resources/plugin.yml` inside the JAR (`src/main/resources/resources/plugin.yml`). Current version: see `pom.xml` / `plugin.yml` (**1.3.2**).
+Java 25. JAR `RepairChest` -> `plugins/RepairChest/`. `plugin.yml` must be at `resources/plugin.yml` inside the JAR (`src/main/resources/resources/plugin.yml`). Current version: see `pom.xml` / `plugin.yml` (**1.3.2**). Plugin API **0.9.4**.
 `plugin-api` and `rw-plugin-oz-tools` are `provided` -- install once into local `.m2` via workspace bootstrap (not on every Maven run).
 
 ```powershell
