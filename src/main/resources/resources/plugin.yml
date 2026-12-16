@@ -1,7 +1,7 @@
 name: RepairChest
 main: de.mahagst.risingworld.repairchest.RepairChestPlugin
-version: 1.3.3
-api: 0.9.4
+version: 1.3.4
+api: 0.9.4.5
 author: mahagst
 description: Repair chests to restore durability of items
 website: https://api.github.com/repos/HaggerShose/rw-repair-chest/releases/latest

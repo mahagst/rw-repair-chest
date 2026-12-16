@@ -3,6 +3,10 @@ All notable changes to RepairChest are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);  
 versioning follows [SemVer](https://semver.org/).
 
+## [1.3.4] - 2026-12-16
+### Changed
+- Target Plugin API raised to **0.9.4.5**.
+
 ## [1.3.3] - 2026-12-16
 ### Changed
 - OZ Einstellungen UI uses shared UITheme roles (needs OZ Tools **0.34+**).
@@ -78,7 +82,8 @@ versioning follows [SemVer](https://semver.org/).
 - Admin commands: make/remove chest and sign, info, reload.
 - Default whitelist for drill, chainsaw, and lawn trimmer; SQLite persistence.
 
-[1.3.3]: https://github.com/mahagst/rw-repair-chest/compare/v1.3.2...HEAD
+[1.3.4]: https://github.com/mahagst/rw-repair-chest/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/mahagst/rw-repair-chest/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/mahagst/rw-repair-chest/compare/v1.2.8...v1.3.2
 [1.2.8]: https://github.com/mahagst/rw-repair-chest/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/mahagst/rw-repair-chest/compare/v1.2.6...v1.2.7

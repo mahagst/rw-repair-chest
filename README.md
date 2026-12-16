@@ -7,7 +7,7 @@ nothing.
 
 | Item     | Value                               |
 | -------- | ----------------------------------- |
-| API      | Rising World Plugin API **0.9.4**   |
+| API      | Rising World Plugin API **0.9.4.5** |
 | Settings | `Plugins/RepairChest/settings.json` |
 | License  | MIT -- [LICENSE](LICENSE)           |
 

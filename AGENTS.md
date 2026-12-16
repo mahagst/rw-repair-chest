@@ -1,5 +1,5 @@
 # rw-repair-chest - chest + sign repair station
-Rising World server plugin (Unity API **0.9.4**): named repair stations  
+Rising World server plugin (Unity API **0.9.4.5**): named repair stations  
 (chest + optional sign). One damaged whitelisted item -> debounce -> quote on  
 sign (or chat). Mats complete -> lock -> restore durability -> consume -> unlock.
 
